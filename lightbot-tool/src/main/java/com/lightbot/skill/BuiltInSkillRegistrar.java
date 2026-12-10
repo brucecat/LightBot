@@ -47,7 +47,13 @@ public class BuiltInSkillRegistrar implements ApplicationRunner {
         log.info("[BuiltInSkillRegistrar] 开始注册内置 Skill ...");
 
         for (BuiltInSkillDefinitions.Definition def : BuiltInSkillDefinitions.list()) {
-            registerOne(def);
+            try {
+                registerOne(def);
+            } catch (Exception e) {
+                // MinIO 为可选中间件；未部署时不应阻断应用启动（技能文件写入将在 MinIO 可用后补做）
+                log.warn("[BuiltInSkillRegistrar] 注册内置 Skill 失败（可忽略，MinIO 可能未部署）: slug={}, error={}",
+                        def.slug(), e.getMessage());
+            }
         }
 
         log.info("[BuiltInSkillRegistrar] 内置 Skill 注册完成: 共 {} 个", BuiltInSkillDefinitions.list().size());
