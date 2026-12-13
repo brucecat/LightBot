@@ -158,4 +158,31 @@ public interface LlmTraceMapper extends BaseMapper<LlmTrace> {
               AND status = 'completed'
             """)
     Map<String, Object> aggregateBaseline();
+
+    /**
+     * 性能指标分位数（P50/P90/P95/P99）：耗时、输入/输出/总 token。
+     * 供可观测页性能监控卡片展示；按 traceSource 过滤，近 7 天 completed 样本。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*) AS sample_count,
+                   COALESCE(AVG(total_duration_ms), 0) AS avg_duration_ms,
+                   COALESCE(PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY total_duration_ms), 0) AS p50_duration,
+                   COALESCE(PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY total_duration_ms), 0) AS p90_duration,
+                   COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY total_duration_ms), 0) AS p95_duration,
+                   COALESCE(PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY total_duration_ms), 0) AS p99_duration,
+                   COALESCE(AVG(total_tokens), 0) AS avg_tokens,
+                   COALESCE(PERCENTILE_CONT(0.50) WITHIN GROUP (ORDER BY total_tokens), 0) AS p50_tokens,
+                   COALESCE(PERCENTILE_CONT(0.90) WITHIN GROUP (ORDER BY total_tokens), 0) AS p90_tokens,
+                   COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY total_tokens), 0) AS p95_tokens,
+                   COALESCE(PERCENTILE_CONT(0.99) WITHIN GROUP (ORDER BY total_tokens), 0) AS p99_tokens
+            FROM llm_trace
+            WHERE create_time >= CURRENT_TIMESTAMP - INTERVAL '7 days'
+              AND status = 'completed'
+            <if test="traceSource != null and traceSource != ''">
+              AND trace_source = #{traceSource}
+            </if>
+            </script>
+            """)
+    Map<String, Object> aggregatePercentiles(@org.apache.ibatis.annotations.Param("traceSource") String traceSource);
 }

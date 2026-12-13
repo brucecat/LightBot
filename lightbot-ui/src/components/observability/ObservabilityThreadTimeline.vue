@@ -3,7 +3,7 @@
     <div class="thread-summary">
       <div class="sum-item"><span>会话 ID</span><b>{{ data.sessionId }}</b></div>
       <div class="sum-item"><span>提问次数</span><b>{{ data.traceCount }}</b></div>
-      <div class="sum-item"><span>总 Token</span><b>{{ formatNumber(data.totalTokens) }}</b></div>
+      <div class="sum-item"><span>总费用 (¥)</span><b :title="costDetail(data.totalTokens)">{{ formatCost(data.totalTokens) }}</b></div>
       <div class="sum-item"><span>总耗时</span><b>{{ formatDuration(data.totalDurationMs) }}</b></div>
       <div class="sum-item"><span>Agent</span><b>{{ data.agentName || '-' }}</b></div>
       <div class="sum-item"><span>时间跨度</span><b>{{ formatTime(data.firstTime) }} ~ {{ formatTime(data.lastTime) }}</b></div>
@@ -36,7 +36,7 @@
               <a-tag :color="trace.status === 'completed' ? 'green' : trace.status === 'failed' ? 'red' : 'blue'">
                 {{ trace.status }}
               </a-tag>
-              <span class="trace-meta">{{ formatTime(trace.createTime) }} · {{ formatDuration(trace.durationMs) }} · {{ formatNumber(trace.totalTokens) }} tok</span>
+              <span class="trace-meta">{{ formatTime(trace.createTime) }} · {{ formatDuration(trace.durationMs) }} · <span :title="costDetail(trace.totalTokens)">{{ formatCost(trace.totalTokens) }}</span></span>
             </div>
 
             <div v-if="expandedTraces.has(ti)" class="trace-body">
@@ -104,6 +104,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { formatTime } from '../../utils/format'
+import { formatCost, costDetail } from '../../utils/cost'
 
 const props = defineProps({ data: { type: Object, required: true } })
 

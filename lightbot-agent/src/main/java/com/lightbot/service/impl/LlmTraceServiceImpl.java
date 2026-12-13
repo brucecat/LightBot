@@ -172,6 +172,11 @@ public class LlmTraceServiceImpl extends ServiceImpl<LlmTraceMapper, LlmTrace>
         result.put("avgDurationMs", totalCount > 0
                 ? ((Number) aggregate.getOrDefault("avg_duration_ms", 0)).longValue() : 0);
         result.put("totalToolCalls", aggregate.getOrDefault("total_tool_calls", 0));
+
+        // 4. 性能分位数（P50/P90/P95/P99）→ percentiles 子对象
+        Map<String, Object> percentiles = baseMapper.aggregatePercentiles(source);
+        if (percentiles == null) percentiles = new HashMap<>();
+        result.put("percentiles", percentiles);
         return result;
     }
 

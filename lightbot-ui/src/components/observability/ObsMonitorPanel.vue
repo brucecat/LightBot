@@ -4,7 +4,7 @@
       <div class="mstat"><span>待处理异常</span><b>{{ overview.openAnomalies ?? '-' }}</b></div>
       <div class="mstat critical"><span>严重异常</span><b>{{ overview.criticalAnomalies ?? '-' }}</b></div>
       <div class="mstat"><span>待标注 BadCase</span><b>{{ overview.pendingBadCases ?? '-' }}</b></div>
-      <div class="mstat"><span>Token 基线</span><b>{{ formatNumber(overview.baseline?.avg_tokens) }}</b></div>
+      <div class="mstat"><span>费用基线（¥/次）</span><b :title="costDetail(overview.baseline?.avg_tokens)">{{ formatCost(overview.baseline?.avg_tokens) }}</b></div>
       <div class="mstat"><span>耗时 P95 基线</span><b>{{ formatDuration(overview.baseline?.p95_duration) }}</b></div>
     </div>
 
@@ -73,7 +73,7 @@
       </template>
     </a-table>
 
-    <a-drawer v-model:open="replayVisible" :width="Math.min(1200, Math.round(windowWidth * 0.88))" placement="right" title="异常现场回放">
+    <a-drawer v-model:open="replayVisible" width="80vw" placement="right" title="异常现场回放">
       <div v-if="replayTrace">
         <a-descriptions :column="2" size="small" bordered style="margin-bottom:16px">
           <a-descriptions-item label="Session">{{ replayTrace.sessionId }}</a-descriptions-item>
@@ -97,6 +97,7 @@ import ObservabilityThreadTimeline from './ObservabilityThreadTimeline.vue'
 import { getAnomalies, getBadCases, getMonitorOverview, handleAnomaly, convertToBadCase, updateBadCase } from '../../api/obsMonitor'
 import { getThreadTimeline } from '../../api/observability'
 import { formatTime } from '../../utils/format'
+import { formatCost, costDetail } from '../../utils/cost'
 
 const router = useRouter()
 const windowWidth = ref(typeof window !== 'undefined' ? window.innerWidth : 1200)

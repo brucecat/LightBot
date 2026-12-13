@@ -254,6 +254,18 @@
           </div>
         </div>
       </a-tab-pane>
+
+      <!-- Tab 4: 渐进式加载 -->
+      <a-tab-pane key="progressive" tab="渐进式加载">
+        <div class="tab-body">
+          <SkillProgressiveLoading
+            :skill="skill"
+            :dep-tool-count="depTools.length"
+            :dep-mcp-count="depMcps.length"
+            :dep-skill-count="depSkills.length"
+          />
+        </div>
+      </a-tab-pane>
     </a-tabs>
     </a-spin>
 
@@ -403,6 +415,7 @@ import { truncateText } from '../utils/format'
 import MarkdownPreview from '../components/MarkdownPreview.vue'
 import DynamicIcon from '../components/DynamicIcon.vue'
 import LbDetailHeader from '../components/common/LbDetailHeader.vue'
+import SkillProgressiveLoading from '../components/skills/SkillProgressiveLoading.vue'
 
 const route = useRoute()
 const router = useRouter()

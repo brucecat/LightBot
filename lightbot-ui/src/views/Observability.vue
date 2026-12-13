@@ -14,9 +14,42 @@
     <!-- 顶部统计卡片 -->
     <div v-if="activeTab !== 'tool' && activeTab !== 'thread' && activeTab !== 'monitor'" class="stats-overview">
       <LbStatCard :icon="BarChartOutlined" accent="blue" :value="overview.totalCount ?? '-'" label="总请求数" :loading="statsLoading" />
-      <LbStatCard :icon="ThunderboltOutlined" accent="purple" :value="formatTokens(overview.totalTokens)" label="总Token" :loading="statsLoading" />
+      <LbStatCard :icon="ThunderboltOutlined" accent="purple" :value="formatCost(overview.totalTokens)" label="总费用 (¥)" :loading="statsLoading" />
       <LbStatCard :icon="ClockCircleOutlined" accent="teal" :value="formatDuration(overview.avgDurationMs)" label="平均耗时" :loading="statsLoading" />
       <LbStatCard :icon="ToolOutlined" accent="orange" :value="overview.totalToolCalls ?? '-'" label="工具调用" :loading="statsLoading" />
+    </div>
+
+    <!-- 性能指标分位面板（Metrics 三支柱 · P50/P90/P95/P99） -->
+    <div v-if="activeTab !== 'tool' && activeTab !== 'thread' && activeTab !== 'monitor'" class="perf-panel card-surface">
+      <div class="perf-head">
+        <span class="perf-title">性能指标 · 分位数（近 7 天）</span>
+        <span class="perf-sub">延迟与 Token 消耗的 P50 / P90 / P95 / P99 —— 成本看 token，链路看延迟</span>
+        <a-tag color="blue">gen_ai.client.operation.duration</a-tag>
+        <a-tag color="purple">gen_ai.client.token.usage</a-tag>
+      </div>
+      <div class="perf-grid">
+        <div class="perf-group">
+          <div class="perf-group-title">响应延迟 (Latency)</div>
+          <div class="perf-row">
+            <div class="perf-cell"><span>P50</span><b>{{ fmtDur(overview.percentiles?.p50_duration) }}</b></div>
+            <div class="perf-cell"><span>P90</span><b>{{ fmtDur(overview.percentiles?.p90_duration) }}</b></div>
+            <div class="perf-cell hot"><span>P95</span><b>{{ fmtDur(overview.percentiles?.p95_duration) }}</b></div>
+            <div class="perf-cell hot"><span>P99</span><b>{{ fmtDur(overview.percentiles?.p99_duration) }}</b></div>
+            <div class="perf-cell"><span>均值</span><b>{{ fmtDur(overview.percentiles?.avg_duration_ms) }}</b></div>
+          </div>
+        </div>
+        <div class="perf-group">
+          <div class="perf-group-title">Token 消耗（金额 ¥ · 100万 token=100元）</div>
+          <div class="perf-row">
+            <div class="perf-cell"><span>P50</span><b>{{ formatCost(overview.percentiles?.p50_tokens) }}</b></div>
+            <div class="perf-cell"><span>P90</span><b>{{ formatCost(overview.percentiles?.p90_tokens) }}</b></div>
+            <div class="perf-cell hot"><span>P95</span><b>{{ formatCost(overview.percentiles?.p95_tokens) }}</b></div>
+            <div class="perf-cell hot"><span>P99</span><b>{{ formatCost(overview.percentiles?.p99_tokens) }}</b></div>
+            <div class="perf-cell"><span>均值</span><b>{{ formatCost(overview.percentiles?.avg_tokens) }}</b></div>
+          </div>
+        </div>
+      </div>
+      <div class="perf-foot">样本数 {{ overview.percentiles?.sample_count ?? '-' }} · 超过 P99 的尾部请求是成本与超时异常的重点排查对象</div>
     </div>
 
     <!-- 主动监控 / BadCase -->
@@ -54,7 +87,9 @@
           <a-tag color="blue">{{ record.traceCount }} 次提问</a-tag>
         </template>
         <template v-if="column.key === 'totalTokens'">
-          {{ formatTokens(record.totalTokens) }}
+          <a-tooltip :title="costDetail(record.totalTokens)">
+            <span class="cost-value">{{ formatCost(record.totalTokens) }}</span>
+          </a-tooltip>
         </template>
         <template v-if="column.key === 'totalDurationMs'">
           {{ formatDuration(record.totalDurationMs) }}
@@ -144,11 +179,11 @@
           </a-tag>
         </template>
         <template v-else-if="column.key === 'totalTokens'">
-          <span class="token-detail">
-            <span class="token-input">{{ record.inputTokens ?? 0 }}</span>
-            <span class="token-sep">/</span>
-            <span class="token-output">{{ record.outputTokens ?? 0 }}</span>
-          </span>
+          <a-tooltip :title="`入 ${record.inputTokens ?? 0} / 出 ${record.outputTokens ?? 0} tokens · 合计 ${costDetail(record.totalTokens)}`">
+            <span class="token-detail">
+              <span class="token-cost">{{ formatCost(record.totalTokens) }}</span>
+            </span>
+          </a-tooltip>
         </template>
         <template v-else-if="column.key === 'totalDurationMs'">
           {{ formatDuration(record.totalDurationMs) }}
@@ -645,6 +680,7 @@ import LbStatCard from '../components/common/LbStatCard.vue'
 import { getTraces, getTraceDetail, getTraceOverview, deleteTraces, getThreads, getThreadTimeline } from '../api/observability'
 import { getToolCalls, deleteToolCalls } from '../api/toolCall'
 import { formatTime, formatJson } from '../utils/format'
+import { formatCost, costDetail } from '../utils/cost'
 import { contentHasMentionTokens } from '../utils/mention_utils'
 import { copyToClipboard as sharedCopy } from '../utils/clipboard'
 import { normalizeObservabilityTab } from '../utils/observabilityTabs'
@@ -661,7 +697,8 @@ const selectedRowKeys = ref([])
 const selectedToolRowKeys = ref([])
 const detailVisible = ref(false)
 const detailTrace = ref(null)
-const drawerWidth = typeof window !== 'undefined' ? Math.min(1400, Math.round(window.innerWidth * 0.9)) : 1200
+// 抽屉宽度按视口 80vw 自适应，给 thread→trace→span 时序图留足空间
+const drawerWidth = '80vw'
 
 // 会话线程（thread）视图
 const threadKeyword = ref('')
@@ -670,7 +707,8 @@ const threadLoading = ref(false)
 const threadLoadingDetail = ref(false)
 const threadDrawerVisible = ref(false)
 const threadTimeline = ref(null)
-const threadDrawerWidth = typeof window !== 'undefined' ? Math.min(1600, Math.round(window.innerWidth * 0.94)) : 1400
+// 会话线程时序大抽屉：视口 80vw
+const threadDrawerWidth = '80vw'
 const threadPagination = reactive({
   current: 1,
   pageSize: 20,
@@ -683,7 +721,7 @@ const threadColumns = [
   { title: '最近提问', key: 'lastQuestion', ellipsis: true },
   { title: '提问次数', key: 'traceCount', width: 110, align: 'center' },
   { title: 'Agent', dataIndex: 'agentName', key: 'agentName', width: 140 },
-  { title: '总 Token', key: 'totalTokens', width: 120 },
+  { title: '总费用 (¥)', key: 'totalTokens', width: 120 },
   { title: '总耗时', key: 'totalDurationMs', width: 110 },
   { title: '最近活跃', key: 'lastTime', width: 170 },
   { title: '操作', key: 'action', width: 130 },
@@ -841,7 +879,7 @@ const chatColumns = [
   { title: 'Request ID', dataIndex: 'requestId', key: 'requestId', width: 160 },
   { title: 'Agent', dataIndex: 'agentName', key: 'agentName', width: 120 },
   { title: '模型', dataIndex: 'model', key: 'model', width: 140 },
-  { title: 'Token (入/出)', key: 'totalTokens', width: 130 },
+  { title: '费用 (入/出)', key: 'totalTokens', width: 130 },
   { title: '耗时', key: 'totalDurationMs', width: 100 },
   { title: '工具', dataIndex: 'toolCallCount', width: 70, align: 'center' },
   { title: '状态', key: 'status', width: 80 },
@@ -852,7 +890,7 @@ const workflowColumns = [
   { title: '时间', key: 'createTime', width: 170 },
   { title: 'Request ID', dataIndex: 'requestId', key: 'requestId', width: 160 },
   { title: 'Agent', dataIndex: 'agentName', key: 'agentName', width: 120 },
-  { title: 'Token (入/出)', key: 'totalTokens', width: 130 },
+  { title: '费用 (入/出)', key: 'totalTokens', width: 130 },
   { title: '耗时', key: 'totalDurationMs', width: 100 },
   { title: '状态', key: 'status', width: 80 },
   { title: '操作', key: 'action', width: 80 },
@@ -1232,11 +1270,8 @@ function traceStatusColor(status) {
   return 'processing'
 }
 
-function formatTokens(tokens) {
-  if (!tokens && tokens !== 0) return '-'
-  if (tokens >= 10000) return (tokens / 10000).toFixed(1) + 'w'
-  return String(tokens)
-}
+function fmtDur(ms) { return formatDuration(ms) }
+// Token 统一按金额展示（100万 token = 100元），格式化函数见 utils/cost.js
 
 // 工具调用方法
 async function loadToolCalls(page) {
@@ -1368,6 +1403,23 @@ onUnmounted(() => clearTimeout(copyTimer))
   margin-bottom: 20px;
 }
 
+/* 性能分位面板 */
+.card-surface { background: var(--color-bg-container, var(--color-canvas)); border: 1px solid var(--color-border, var(--color-hairline)); border-radius: 10px; }
+.perf-panel { padding: 14px 18px; margin-bottom: 20px; }
+.perf-head { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; margin-bottom: 12px; }
+.perf-title { font-weight: 600; font-size: 14px; }
+.perf-sub { font-size: 12px; color: var(--color-text-secondary); flex: 1; }
+.perf-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 18px; }
+.perf-group { border: 1px solid var(--color-border, var(--color-hairline)); border-radius: 8px; padding: 10px 12px; }
+.perf-group-title { font-size: 12px; font-weight: 600; margin-bottom: 8px; color: var(--color-text-secondary); }
+.perf-row { display: grid; grid-template-columns: repeat(5, 1fr); gap: 8px; }
+.perf-cell { display: flex; flex-direction: column; gap: 3px; align-items: center; padding: 6px 4px; border-radius: 6px; background: var(--color-bg-layout, var(--color-canvas)); }
+.perf-cell span { font-size: 11px; color: var(--color-text-secondary); }
+.perf-cell b { font-size: 15px; }
+.perf-cell.hot { background: rgba(245, 108, 108, 0.12); }
+.perf-cell.hot b { color: var(--color-error, #f56c6c); }
+.perf-foot { font-size: 11px; color: var(--color-text-secondary); margin-top: 10px; }
+
 /* 统计卡片 */
 .stats-overview {
   display: grid;
@@ -1449,6 +1501,7 @@ onUnmounted(() => clearTimeout(copyTimer))
 
 /* Token 详情 */
 .token-detail { font-size: 13px; }
+.cost-value, .token-cost { color: var(--color-link); font-weight: 600; }
 .token-input { color: var(--color-link); }
 .token-sep { color: var(--color-hairline-strong); margin: 0 3px; }
 .token-output { color: var(--green-500); }

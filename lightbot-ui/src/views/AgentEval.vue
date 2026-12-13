@@ -116,6 +116,11 @@
         </div>
 
         <div class="section-block">
+          <div class="section-title">测评体系全流程</div>
+          <EvalFlowDiagram />
+        </div>
+
+        <div class="section-block">
           <div class="section-title">核心指标</div>
           <div class="metric-grid">
             <div v-for="m in primaryMetrics" :key="m.key" class="metric-card">
@@ -222,6 +227,7 @@ import {
   compareAgentEvalRuns, downloadAgentEvalReport,
 } from '../api/evalAgent'
 import { formatTime } from '../utils/format'
+import EvalFlowDiagram from '../components/eval/EvalFlowDiagram.vue'
 
 const loading = ref(false)
 const runs = ref([])
@@ -235,7 +241,8 @@ const detailReport = ref(null)
 const reportView = ref('structured')
 const expandedCaseKeys = ref([])
 const exporting = ref(false)
-const drawerWidth = typeof window !== 'undefined' ? Math.min(1240, Math.round(window.innerWidth * 0.86)) : 1100
+// 报告抽屉按视口 80vw 展示，容纳完整流程图与报告内容
+const drawerWidth = '80vw'
 
 const compareBase = ref(null)
 const compareTarget = ref(null)
@@ -303,7 +310,15 @@ const primaryMetrics = computed(() => {
 const markdownReport = computed(() => {
   const r = detailReport.value
   if (!r) return ''
-  const lines = [`# ${r.name || 'Agent/Skill 上线报告'}`, '', `- 报告类型：${r.reportType || 'AGENT_SKILL_LAUNCH_REPORT'}`, `- 生成时间：${r.generatedAt || '-'}`, `- 判定：${r.decision || '-'}`, '', '## 版本信息']
+  const lines = [`# ${r.name || 'Agent/Skill 上线报告'}`, '', `- 报告类型：${r.reportType || 'AGENT_SKILL_LAUNCH_REPORT'}`, `- 生成时间：${r.generatedAt || '-'}`, `- 判定：${r.decision || '-'}`]
+  lines.push('', '## 测评体系全流程')
+  lines.push('1. 用例集建设：能力集 / 回归集 / 红线集 → 版本快照锁定')
+  lines.push('2. 版本化运行：Agent v · Skill v · 数据集 v → 双轮执行（意图命中 → read_skill 激活 → 依赖工具执行）→ trials(pass@k)')
+  lines.push('3. 轨迹采集：一条长对话=Thread，每次提问=Trace，每个节点步骤=Span')
+  lines.push('4. 四层指标：结果(命中/成功/pass@k)、过程(工具准确率/步数)、效率(延迟/Token)、风险(红线/Judge)')
+  lines.push('5. 门禁与对比：阈值校验 PASS/FAIL → v1↔v2 回退检测 → 灰度 REVIEW')
+  lines.push('6. 报告与闭环：MD/JSON 报告 → 可观测异常入 BadCase → 人工裁决沉淀黄金集 → 回流回归集')
+  lines.push('', '## 版本信息')
   for (const [k, v] of Object.entries(r.version || {})) lines.push(`- ${k}: ${v}`)
   lines.push('', '## 核心指标')
   for (const [k, v] of Object.entries(r.summary || {})) lines.push(`- ${k}: ${v}`)

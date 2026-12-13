@@ -99,9 +99,12 @@ public class SkillPrepMiddleware implements ChatMiddleware {
             return;
         }
 
-        // 2. 构建 Skill 摘要（不注入全量 promptTemplate）
-        StringBuilder summary = new StringBuilder("\n\n## 可用技能（按需启用）\n");
-        summary.append("以下技能已绑定到当前 Agent，使用 `read_skill` 工具读取完整指令后生效：\n");
+        // 2. 构建 Skill 摘要（L0 渐进式加载：不注入全量 promptTemplate）
+        StringBuilder summary = new StringBuilder("\n\n## 可用技能（渐进式加载 · 按需启用）\n");
+        summary.append("当前只注入各技能的「名称/描述/依赖目录」。工作流：")
+                .append("① 识别意图后调用 `read_skill(slug)` 读取完整指令并激活；")
+                .append("② 激活后其依赖工具/子技能会在下一轮自动加入可用工具集；")
+                .append("③ 未激活的技能始终只停留在摘要层，不占用上下文。\n");
 
         List<String> activeNames = new ArrayList<>();
         List<Map<String, Object>> activeDetails = new ArrayList<>();
@@ -125,10 +128,17 @@ public class SkillPrepMiddleware implements ChatMiddleware {
                 summary.append(" (v").append(skill.getVersion()).append(")");
             }
             summary.append(": ").append(skill.getDescription() != null ? skill.getDescription() : "");
-            // 展示依赖信息
+            // 展示依赖目录（仅摘要，不展开细节）
             List<String> toolNames = resolveToolNames(skill.getToolIds());
-            if (!toolNames.isEmpty()) {
-                summary.append("。依赖: ").append(String.join(", ", toolNames));
+            List<String> depSlugs = skill.getSlug() == null ? List.of()
+                    : skillService.buildDependencyMap(List.of(skill.getSlug()))
+                            .getOrDefault(skill.getSlug(), List.of());
+            if (!toolNames.isEmpty() || !depSlugs.isEmpty()) {
+                summary.append("。依赖: ");
+                List<String> depParts = new ArrayList<>();
+                if (!toolNames.isEmpty()) depParts.add("工具[" + String.join(", ", toolNames) + "]");
+                if (!depSlugs.isEmpty()) depParts.add("子技能[" + String.join(", ", depSlugs) + "]");
+                summary.append(String.join("; ", depParts));
             }
             summary.append("\n");
         }

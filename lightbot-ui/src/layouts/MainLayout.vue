@@ -358,8 +358,15 @@ const navItems = [
   { path: '/app/observability', label: '可观测', icon: markRaw(EyeOutlined) },
 ]
 
+// 侧边栏高亮：采用“最长匹配路径优先”，避免 /app/eval 与 /app/eval/agent
+// 因 startsWith 同时命中导致「评测」和「Agent评测」一起选中。
 function isActive(path) {
-  return route.path.startsWith(path)
+  if (route.path === path) return true
+  if (!route.path.startsWith(path + '/')) return false
+  // 若有更长的菜单路径也匹配当前路由，则本项不高亮
+  const hasLongerMatch = navItems.some(item =>
+    item.path !== path && item.path.startsWith(path + '/') && route.path.startsWith(item.path))
+  return !hasLongerMatch
 }
 
 function toggleSidebar() {
