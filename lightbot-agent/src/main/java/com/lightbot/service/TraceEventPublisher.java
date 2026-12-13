@@ -51,6 +51,8 @@ public class TraceEventPublisher {
             p.put(ProducerConfig.ACKS_CONFIG, "1");
             p.put(ProducerConfig.RETRIES_CONFIG, 2);
             p.put(ProducerConfig.LINGER_MS_CONFIG, 100);
+            // broker 通告容器主机名 kafka1:9092，本地无法解析；用所有 DNS IP 兜底
+            p.put(ProducerConfig.CLIENT_DNS_LOOKUP_CONFIG, "use_all_dns_ips");
             producer = new KafkaProducer<>(p);
             log.info("[可观测] Kafka 事件发布已启用: {} -> {}", bootstrapServers, topic);
         } catch (Exception e) {
@@ -58,12 +60,27 @@ public class TraceEventPublisher {
         }
     }
 
+    /** requestId -> 稳定正整数（避免 Flink 侧 id 为 0 导致误关联）。 */
+    private static long stableId(String requestId) {
+        if (requestId == null || requestId.isEmpty()) {
+            return Math.abs(System.nanoTime() % 1_000_000_000L) + 1_000_000_000L;
+        }
+        long h = 0;
+        for (int i = 0; i < requestId.length(); i++) {
+            h = h * 31 + requestId.charAt(i);
+        }
+        return Math.abs(h % 1_000_000_000_000L) + 1_000_000_000_000L;
+    }
+
     public void publish(LlmTrace trace) {
         KafkaProducer<String, String> kp = producer;
         if (kp == null || trace == null) return;
         try {
             Map<String, Object> event = new LinkedHashMap<>();
-            event.put("id", trace.getId());
+            // recordTrace 异步写入时 id 可能尚未回填，用 requestId 派生稳定 long 兜底，
+            // 保证 Flink 侧能正确关联 trace（真实 id 优先）。
+            Long traceId = trace.getId() != null ? trace.getId() : stableId(trace.getRequestId());
+            event.put("id", traceId);
             event.put("request_id", trace.getRequestId());
             event.put("session_id", trace.getSessionId());
             event.put("user_id", trace.getUserId());
