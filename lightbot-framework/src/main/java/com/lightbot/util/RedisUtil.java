@@ -84,6 +84,16 @@ public class RedisUtil {
     }
 
     /**
+     * 仅当 key 不存在时写入（原子操作），用于任务幂等锁。
+     *
+     * @return true=成功抢到锁
+     */
+    public boolean setIfAbsent(String key, String value, long timeoutSeconds) {
+        return Boolean.TRUE.equals(stringRedisTemplate.opsForValue()
+                .setIfAbsent(key, value, timeoutSeconds, TimeUnit.SECONDS));
+    }
+
+    /**
      * 获取缓存
      *
      * @return 缓存值，不存在返回 null

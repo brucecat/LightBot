@@ -11,6 +11,7 @@ import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.model.ChatModel;
 import org.springframework.ai.chat.prompt.ChatOptions;
+import org.springframework.ai.model.tool.ToolCallingChatOptions;
 import org.springframework.ai.openai.OpenAiChatModel;
 import org.springframework.ai.openai.OpenAiChatOptions;
 import org.springframework.ai.openai.api.OpenAiApi;
@@ -139,6 +140,66 @@ public class DashScopeModelHandler implements ModelProviderHandler {
             DashScopeModelSupport.applyMultimodalRouting(builder, modelId);
             return builder.build();
         }
+    }
+
+    /**
+     * 兼容模式下底层实际是 {@link OpenAiChatModel}，只接受 {@link OpenAiChatOptions}。
+     * 但 ToolPrepMiddleware 统一构建的是通用 {@link ToolCallingChatOptions}，
+     * 若不在此转换为 OpenAiChatOptions，OpenAiChatModel 会抛
+     * "Failed to convert the ToolCallingChatOptions into OpenAiChatOptions"，
+     * 导致所有带工具的 Agent（含 Agent/Skill 评测链路）调用失败。
+     */
+    @Override
+    public ToolCallingChatOptions adaptToolCallingOptions(ModelProvider provider,
+                                                           Map<String, Object> config,
+                                                           ToolCallingChatOptions options) {
+        if (options == null || provider == null) {
+            return options;
+        }
+        String baseUrl = provider.getBaseUrl();
+        boolean compatible = baseUrl != null && baseUrl.contains(COMPATIBLE_MODE_MARKER);
+        if (!compatible || options instanceof OpenAiChatOptions) {
+            return options;
+        }
+
+        OpenAiChatOptions.Builder builder = OpenAiChatOptions.builder();
+        if (options.getModel() != null && !options.getModel().isBlank()) {
+            builder.model(options.getModel());
+        } else if (config != null && config.get("modelId") != null && !config.get("modelId").toString().isBlank()) {
+            builder.model(config.get("modelId").toString());
+        } else {
+            builder.model(getCheapestModel());
+        }
+        if (options.getTemperature() != null) builder.temperature(options.getTemperature());
+        if (options.getTopP() != null) builder.topP(options.getTopP());
+        if (options.getMaxTokens() != null) builder.maxTokens(options.getMaxTokens());
+        if (options.getFrequencyPenalty() != null) builder.frequencyPenalty(options.getFrequencyPenalty());
+        if (options.getPresencePenalty() != null) builder.presencePenalty(options.getPresencePenalty());
+        List<org.springframework.ai.tool.ToolCallback> callbacks = options.getToolCallbacks();
+        if (callbacks != null && !callbacks.isEmpty()) {
+            builder.toolCallbacks(callbacks);
+        }
+        if (options.getToolNames() != null && !options.getToolNames().isEmpty()) {
+            builder.toolNames(options.getToolNames());
+        }
+        // DefaultToolCallingChatOptions.getToolContext() 内部用 Map.copyOf，
+        // 若上游工具上下文含 null value（后台任务无登录态）会抛 NPE，这里做防御。
+        try {
+            Map<String, Object> toolContext = options.getToolContext();
+            if (toolContext != null && !toolContext.isEmpty()) {
+                builder.toolContext(toolContext);
+            }
+        } catch (Exception ignored) {
+            log.debug("[DashScopeHandler] 工具上下文读取失败，忽略: {}", ignored.getMessage());
+        }
+        if (options.getInternalToolExecutionEnabled() != null) {
+            builder.internalToolExecutionEnabled(options.getInternalToolExecutionEnabled());
+        }
+        OpenAiStreamUsageSupport.enableStreamUsage(builder);
+        OpenAiChatOptions adapted = builder.build();
+        log.debug("[DashScopeHandler] 兼容模式工具选项已适配为 OpenAiChatOptions: model={}, tools={}",
+                adapted.getModel(), callbacks == null ? 0 : callbacks.size());
+        return adapted;
     }
 
     @Override

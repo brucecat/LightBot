@@ -30,6 +30,14 @@ lightbot-ui/.env.local
 .env.local
 .env.*.local
 
+# Temporary credentials / tokens / local demo metadata (never commit)
+*.tmp
+*.tmp.json
+admin_hash.tmp
+admin_login.tmp.json
+agent_demo.tmp.json
+agent_eval.tmp.json
+
 # Logs
 *.log
 logs/

@@ -16,6 +16,7 @@ import com.lightbot.model.ModelFactory;
 import com.lightbot.model.ProviderResolver;
 import com.lightbot.service.*;
 import com.lightbot.util.LlmTraceMessageSerializer;
+import com.lightbot.util.LlmTraceSemantics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.ai.chat.messages.SystemMessage;
@@ -52,6 +53,7 @@ public class TraceMiddleware implements ChatMiddleware {
     private final ChatSessionService chatSessionService;
     private final MessageMapper messageMapper;
     private final ObjectMapper objectMapper;
+    private final TraceEventPublisher traceEventPublisher;
 
     @Override
     public Flux<String> execute(ChatContext ctx, ChatMiddlewareChain next) {
@@ -242,12 +244,16 @@ public class TraceMiddleware implements ChatMiddleware {
         trace.setDisplayContent(com.lightbot.util.TextNormalizeUtil.sanitizeForAiMessage(
                 ctx.getFullReply().toString(), 0));
         trace.setErrorMessage(com.lightbot.util.TextNormalizeUtil.sanitizeForDatabase(errorMessage));
+        // 写入前补齐标准化语义字段（nodeType/token/finishReason/retryCount/context/toolCalls）
+        LlmTraceSemantics.enrich(ctx.getSpans());
         try {
             trace.setSpans(objectMapper.writeValueAsString(ctx.getSpans()));
         } catch (Exception ex) {
             trace.setSpans("[]");
         }
         llmTraceService.recordTrace(trace);
+        // 发布到 Kafka 供 Flink 实时检测（未配置时自动降级，本地检测器兜底）
+        traceEventPublisher.publish(trace);
     }
 
     /**

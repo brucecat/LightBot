@@ -308,7 +308,11 @@ public class ToolPrepMiddleware implements ChatMiddleware {
                 if (requestId != null) {
                     toolCtxMap.put("requestId", requestId);
                 }
-                if (ctx != null) toolCtxMap.put("userId", ctx.getUserId());
+                // 后台任务（如 Agent 评测）无 Sa-Token 登录态，userId 可能为 null。
+                // ToolCallingChatOptions.getToolContext() 内部用 Map.copyOf，含 null value 会抛 NPE。
+                if (ctx != null && ctx.getUserId() != null) {
+                    toolCtxMap.put("userId", ctx.getUserId());
+                }
                 // 当前会话 todos 快照：供 WriteTodosTool 按 id 合并，避免 AI 漏传导致丢项
                 toolCtxMap.put("currentTodos", loadCurrentTodos(sessionId, requestId));
                 // MCP serializes ToolContext as JSON-RPC _meta; ChatContext is injected only for non-MCP execution.

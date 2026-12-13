@@ -6,19 +6,70 @@
         <a-radio-button value="chat">对话型链路</a-radio-button>
         <a-radio-button value="workflow">工作流链路</a-radio-button>
         <a-radio-button value="tool">工具调用链路</a-radio-button>
+        <a-radio-button value="thread">会话线程（Thread）</a-radio-button>
+        <a-radio-button value="monitor">主动监控 / BadCase</a-radio-button>
       </a-radio-group>
     </div>
 
     <!-- 顶部统计卡片 -->
-    <div v-if="activeTab !== 'tool'" class="stats-overview">
+    <div v-if="activeTab !== 'tool' && activeTab !== 'thread' && activeTab !== 'monitor'" class="stats-overview">
       <LbStatCard :icon="BarChartOutlined" accent="blue" :value="overview.totalCount ?? '-'" label="总请求数" :loading="statsLoading" />
       <LbStatCard :icon="ThunderboltOutlined" accent="purple" :value="formatTokens(overview.totalTokens)" label="总Token" :loading="statsLoading" />
       <LbStatCard :icon="ClockCircleOutlined" accent="teal" :value="formatDuration(overview.avgDurationMs)" label="平均耗时" :loading="statsLoading" />
       <LbStatCard :icon="ToolOutlined" accent="orange" :value="overview.totalToolCalls ?? '-'" label="工具调用" :loading="statsLoading" />
     </div>
 
+    <!-- 主动监控 / BadCase -->
+    <div v-if="activeTab === 'monitor'">
+      <ObsMonitorPanel />
+    </div>
+
+    <!-- 会话线程 筛选栏 -->
+    <div v-if="activeTab === 'thread'" class="filter-bar">
+      <a-input v-model:value="threadKeyword" placeholder="会话ID / Agent 名称" style="width: 260px" allow-clear @pressEnter="loadThreads(1)" />
+      <a-button type="primary" @click="loadThreads(1)"><SearchOutlined /> 查询</a-button>
+      <a-button @click="loadThreads(1)"><ReloadOutlined /> 刷新</a-button>
+      <span class="thread-hint">一条长对话 = 一个 Thread；每次提问 = 一个 Trace；每个节点步骤 = 一个 Span</span>
+    </div>
+
+    <!-- 会话线程列表 -->
+    <a-table
+      v-if="activeTab === 'thread'"
+      :dataSource="threads"
+      :columns="threadColumns"
+      :pagination="threadPagination"
+      rowKey="sessionId"
+      size="middle"
+      :loading="threadLoading"
+      @change="onThreadTableChange"
+    >
+      <template #bodyCell="{ column, record }">
+        <template v-if="column.key === 'sessionId'">
+          <a @click="openThread(record)">{{ record.sessionId }}</a>
+        </template>
+        <template v-if="column.key === 'lastQuestion'">
+          <span class="cell-truncate">{{ record.lastQuestion || '-' }}</span>
+        </template>
+        <template v-if="column.key === 'traceCount'">
+          <a-tag color="blue">{{ record.traceCount }} 次提问</a-tag>
+        </template>
+        <template v-if="column.key === 'totalTokens'">
+          {{ formatTokens(record.totalTokens) }}
+        </template>
+        <template v-if="column.key === 'totalDurationMs'">
+          {{ formatDuration(record.totalDurationMs) }}
+        </template>
+        <template v-if="column.key === 'lastTime'">
+          {{ formatTime(record.lastTime) }}
+        </template>
+        <template v-if="column.key === 'action'">
+          <a @click="openThread(record)">查看时序图 →</a>
+        </template>
+      </template>
+    </a-table>
+
     <!-- 对话/工作流 筛选栏 -->
-    <div v-if="activeTab !== 'tool'" class="filter-bar">
+    <div v-if="activeTab !== 'tool' && activeTab !== 'thread' && activeTab !== 'monitor'" class="filter-bar">
       <a-input v-model:value="filter.requestId" placeholder="Request ID" :style="{ width: '200px' }" allow-clear />
       <a-input-number v-model:value="filter.sessionId" placeholder="会话ID" :style="{ width: '160px' }" />
       <a-select v-model:value="filter.status" placeholder="状态" :style="{ width: '120px' }" allowClear>
@@ -57,7 +108,7 @@
     </div>
 
     <!-- Trace 列表 -->
-    <a-table v-if="activeTab !== 'tool'"
+    <a-table v-if="activeTab !== 'tool' && activeTab !== 'thread' && activeTab !== 'monitor'"
       :dataSource="traces"
       :columns="columns"
       :loading="loading"
@@ -191,7 +242,7 @@
     <!-- Trace 详情抽屉 -->
     <a-drawer
       v-model:open="detailVisible"
-      :width="860"
+      :width="drawerWidth"
       placement="right"
     >
       <template #title>
@@ -508,6 +559,26 @@
       </template>
     </a-drawer>
 
+    <!-- 会话线程 Thread 时序图抽屉（大尺寸） -->
+    <a-drawer
+      v-model:open="threadDrawerVisible"
+      :width="threadDrawerWidth"
+      placement="right"
+      :mask-closable="false"
+    >
+      <template #title>
+        <div style="display:flex;align-items:center;justify-content:space-between;width:100%;padding-right:40px;">
+          <span>会话线程时序图 · Session {{ threadTimeline?.sessionId || '' }}</span>
+          <a-button v-if="threadTimeline?.sessionId" size="small" @click="goToChat(threadTimeline.sessionId)">
+            跳转到对话 →
+          </a-button>
+        </div>
+      </template>
+      <div v-if="threadLoadingDetail" style="display:flex;justify-content:center;padding:80px 0;"><a-spin size="large" /></div>
+      <ObservabilityThreadTimeline v-else-if="threadTimeline" :data="threadTimeline" />
+      <div v-else class="empty-spans">暂无线程数据</div>
+    </a-drawer>
+
     <!-- 请求配置弹窗 -->
     <a-modal v-model:open="configModalVisible" title="请求配置" :width="600" :footer="null" :maskClosable="false">
       <div class="dialog-scroll-body">
@@ -568,8 +639,10 @@ import { message, Modal } from 'ant-design-vue'
 import MediaAttachmentThumb from '../components/MediaAttachmentThumb.vue'
 import MentionTextRenderer from '../components/MentionTextRenderer.vue'
 import ObservabilitySubAgentTree from '../components/observability/ObservabilitySubAgentTree.vue'
+import ObservabilityThreadTimeline from '../components/observability/ObservabilityThreadTimeline.vue'
+import ObsMonitorPanel from '../components/observability/ObsMonitorPanel.vue'
 import LbStatCard from '../components/common/LbStatCard.vue'
-import { getTraces, getTraceDetail, getTraceOverview, deleteTraces } from '../api/observability'
+import { getTraces, getTraceDetail, getTraceOverview, deleteTraces, getThreads, getThreadTimeline } from '../api/observability'
 import { getToolCalls, deleteToolCalls } from '../api/toolCall'
 import { formatTime, formatJson } from '../utils/format'
 import { contentHasMentionTokens } from '../utils/mention_utils'
@@ -588,6 +661,33 @@ const selectedRowKeys = ref([])
 const selectedToolRowKeys = ref([])
 const detailVisible = ref(false)
 const detailTrace = ref(null)
+const drawerWidth = typeof window !== 'undefined' ? Math.min(1400, Math.round(window.innerWidth * 0.9)) : 1200
+
+// 会话线程（thread）视图
+const threadKeyword = ref('')
+const threads = ref([])
+const threadLoading = ref(false)
+const threadLoadingDetail = ref(false)
+const threadDrawerVisible = ref(false)
+const threadTimeline = ref(null)
+const threadDrawerWidth = typeof window !== 'undefined' ? Math.min(1600, Math.round(window.innerWidth * 0.94)) : 1400
+const threadPagination = reactive({
+  current: 1,
+  pageSize: 20,
+  total: 0,
+  showSizeChanger: true,
+  showTotal: (total) => `共 ${total} 条会话`,
+})
+const threadColumns = [
+  { title: '会话 ID（Thread）', key: 'sessionId', width: 180 },
+  { title: '最近提问', key: 'lastQuestion', ellipsis: true },
+  { title: '提问次数', key: 'traceCount', width: 110, align: 'center' },
+  { title: 'Agent', dataIndex: 'agentName', key: 'agentName', width: 140 },
+  { title: '总 Token', key: 'totalTokens', width: 120 },
+  { title: '总耗时', key: 'totalDurationMs', width: 110 },
+  { title: '最近活跃', key: 'lastTime', width: 170 },
+  { title: '操作', key: 'action', width: 130 },
+]
 const expandedSpans = reactive(new Set())
 const copiedKey = ref(null)
 const configModalVisible = ref(false)
@@ -1025,9 +1125,49 @@ function onTabChange() {
   selectedToolRowKeys.value = []
   if (activeTab.value === 'tool') {
     loadToolCalls(1)
+  } else if (activeTab.value === 'thread') {
+    loadThreads(1)
+  } else if (activeTab.value === 'monitor') {
+    // ObsMonitorPanel 自行加载
   } else {
     loadTraces(1)
     loadOverview()
+  }
+}
+
+async function loadThreads(page = 1) {
+  threadLoading.value = true
+  try {
+    const params = { pageNum: page, pageSize: threadPagination.pageSize, allUsers: true }
+    if (threadKeyword.value) params.keyword = threadKeyword.value
+    const res = await getThreads(params)
+    threads.value = res.data?.records || []
+    threadPagination.total = res.data?.total || 0
+    threadPagination.current = page
+  } catch (e) {
+    message.error('加载会话线程失败：' + (e.message || '未知错误'))
+  } finally {
+    threadLoading.value = false
+  }
+}
+
+function onThreadTableChange(pag) {
+  threadPagination.current = pag.current
+  threadPagination.pageSize = pag.pageSize
+  loadThreads(pag.current)
+}
+
+async function openThread(record) {
+  threadTimeline.value = null
+  threadDrawerVisible.value = true
+  threadLoadingDetail.value = true
+  try {
+    const res = await getThreadTimeline(record.sessionId)
+    threadTimeline.value = res.data || null
+  } catch (e) {
+    message.error('加载线程时序数据失败：' + (e.message || '未知错误'))
+  } finally {
+    threadLoadingDetail.value = false
   }
 }
 
@@ -1290,6 +1430,11 @@ onUnmounted(() => clearTimeout(copyTimer))
   white-space: nowrap;
   font-size: 12px;
   color: var(--color-body);
+}
+.thread-hint {
+  font-size: 12px;
+  color: var(--color-text-secondary);
+  margin-left: 8px;
 }
 
 /* Trace 列表：Request ID / Agent / 模型 截断展示，完整内容靠 a-tooltip */

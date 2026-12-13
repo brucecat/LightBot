@@ -1,5 +1,5 @@
 /** 可观测性页 Tab 标识 */
-export const OBSERVABILITY_TABS = ['chat', 'workflow', 'tool']
+export const OBSERVABILITY_TABS = ['chat', 'workflow', 'tool', 'thread', 'monitor']
 
 /**
  * 规范化 URL 中的 tab 参数

@@ -23,6 +23,7 @@ public enum TaskType implements EnumDisplay {
     BENCHMARK_GENERATE("benchmark_generate", "基准生成", "benchmarkGenerateExecutor", Group.DEFAULT),
     BENCHMARK_IMPORT("benchmark_import", "基准导入", "benchmarkImportExecutor", Group.DEFAULT),
     RAG_EVALUATION("rag_evaluation", "RAG评估", "ragEvaluationExecutor", Group.DEFAULT),
+    AGENT_EVALUATION("agent_evaluation", "Agent评测", "agentEvaluationExecutor", Group.DEFAULT),
     GRAPH_EXTRACTION("graph_extraction", "图谱抽取", "graphExtractionExecutor", Group.HEAVY),
     QA_PAIR_GENERATE("qa_pair_generate", "问答对生成", "qaPairGenerateExecutor", Group.HEAVY);
 

@@ -7,6 +7,8 @@ import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import com.lightbot.common.BizException;
 import com.lightbot.vo.LlmTraceDetailVO;
+import com.lightbot.vo.ObsThreadVO;
+import com.lightbot.vo.ObsThreadTimelineVO;
 import com.lightbot.dto.LlmTraceRequestDTO;
 import com.lightbot.dto.LlmTraceSpanDTO;
 import com.lightbot.entity.LlmTrace;
@@ -18,6 +20,7 @@ import com.lightbot.service.LlmTraceService;
 import com.lightbot.service.MentionTraceSnapshotService;
 import com.lightbot.util.LlmTraceContext;
 import com.lightbot.util.LlmTraceMentionEnricher;
+import com.lightbot.util.LlmTraceSemantics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.beans.BeanUtils;
@@ -27,7 +30,9 @@ import org.springframework.util.StringUtils;
 
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
+import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
 
@@ -113,6 +118,7 @@ public class LlmTraceServiceImpl extends ServiceImpl<LlmTraceMapper, LlmTrace>
             try {
                 List<LlmTraceSpanDTO> spans = objectMapper.readValue(trace.getSpans(), new TypeReference<>() {});
                 enrichTraceMentions(trace.getSessionId(), spans);
+                LlmTraceSemantics.enrich(spans);
                 vo.setSpans(spans);
             } catch (Exception e) {
                 log.warn("[LLMTrace] spans解析失败, id={}, error={}", id, e.getMessage());
@@ -307,5 +313,159 @@ public class LlmTraceServiceImpl extends ServiceImpl<LlmTraceMapper, LlmTrace>
         }
         LocalDateTime threshold = LocalDateTime.now().minusDays(retentionDays);
         return baseMapper.deleteByCreateTimeBefore(threshold);
+    }
+
+    // ========== 可观测体系：thread / trace / span ==========
+
+    @Override
+    public Map<String, Object> listThreads(Long userId, String keyword, int pageNum, int pageSize) {
+        int safePage = Math.max(1, pageNum);
+        int safeSize = Math.min(200, Math.max(1, pageSize));
+        int offset = (safePage - 1) * safeSize;
+        List<Map<String, Object>> rows = baseMapper.aggregateThreads(userId, keyword, safeSize, offset);
+        long total = baseMapper.countThreads(userId, keyword);
+
+        List<ObsThreadVO> threads = new ArrayList<>();
+        for (Map<String, Object> row : rows) {
+            ObsThreadVO vo = new ObsThreadVO();
+            vo.setSessionId(asLong(row.get("session_id")));
+            vo.setUserId(asLong(row.get("user_id")));
+            vo.setAgentId(asLong(row.get("agent_id")));
+            vo.setAgentName((String) row.get("agent_name"));
+            vo.setTraceCount(asInt(row.get("trace_count")));
+            vo.setTotalTokens(asLong(row.get("total_tokens")));
+            vo.setTotalDurationMs(asLong(row.get("total_duration_ms")));
+            vo.setFirstTime(asDateTime(row.get("first_time")));
+            vo.setLastTime(asDateTime(row.get("last_time")));
+            threads.add(vo);
+        }
+
+        // 批量回填每个 thread 的最近一次提问（避免 N+1）
+        if (!threads.isEmpty()) {
+            List<Long> sessionIds = threads.stream().map(ObsThreadVO::getSessionId).toList();
+            List<LlmTrace> latestTraces = list(new LambdaQueryWrapper<LlmTrace>()
+                    .in(LlmTrace::getSessionId, sessionIds)
+                    .orderByDesc(LlmTrace::getCreateTime));
+            Map<Long, String> lastQuestions = new HashMap<>();
+            for (LlmTrace t : latestTraces) {
+                if (t.getSessionId() == null || lastQuestions.containsKey(t.getSessionId())) continue;
+                lastQuestions.put(t.getSessionId(), LlmTraceSemantics.extractUserQuestion(parseSpans(t.getSpans())));
+            }
+            threads.forEach(t -> t.setLastQuestion(lastQuestions.get(t.getSessionId())));
+        }
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("records", threads);
+        result.put("total", total);
+        result.put("pageNum", safePage);
+        result.put("pageSize", safeSize);
+        return result;
+    }
+
+    @Override
+    public ObsThreadTimelineVO getThreadTimeline(Long sessionId) {
+        if (sessionId == null) {
+            throw new BizException(ErrorCode.BAD_REQUEST);
+        }
+        List<LlmTrace> traces = list(new LambdaQueryWrapper<LlmTrace>()
+                .eq(LlmTrace::getSessionId, sessionId)
+                .orderByAsc(LlmTrace::getCreateTime));
+
+        ObsThreadTimelineVO vo = new ObsThreadTimelineVO();
+        vo.setSessionId(sessionId);
+        vo.setTraceCount(traces.size());
+        if (!traces.isEmpty()) {
+            LlmTrace first = traces.get(0);
+            LlmTrace last = traces.get(traces.size() - 1);
+            vo.setUserId(first.getUserId());
+            vo.setAgentId(first.getAgentId());
+            vo.setAgentName(first.getAgentName());
+            vo.setFirstTime(first.getCreateTime());
+            vo.setLastTime(last.getCreateTime());
+        }
+
+        long totalTokens = 0;
+        long totalDuration = 0;
+        long minStart = Long.MAX_VALUE;
+        long maxEnd = Long.MIN_VALUE;
+        List<ObsThreadTimelineVO.Trace> items = new ArrayList<>();
+
+        for (LlmTrace trace : traces) {
+            List<LlmTraceSpanDTO> spans = parseSpans(trace.getSpans());
+            LlmTraceSemantics.enrich(spans);
+            enrichTraceMentions(sessionId, spans);
+
+            ObsThreadTimelineVO.Trace item = new ObsThreadTimelineVO.Trace();
+            item.setId(trace.getId());
+            item.setRequestId(trace.getRequestId());
+            item.setCreateTime(trace.getCreateTime());
+            item.setStatus(trace.getStatus());
+            item.setUserQuestion(LlmTraceSemantics.extractUserQuestion(spans));
+            item.setInputTokens(trace.getInputTokens());
+            item.setOutputTokens(trace.getOutputTokens());
+            item.setTotalTokens(trace.getTotalTokens());
+            item.setToolCallCount(trace.getToolCallCount());
+            item.setDurationMs(trace.getTotalDurationMs());
+            item.setErrorMessage(trace.getErrorMessage());
+            item.setSpans(spans);
+
+            long start = spans.stream().mapToLong(s -> s.getStartTime() == null ? 0L : s.getStartTime()).filter(v -> v > 0).min().orElse(0L);
+            long end = spans.stream().mapToLong(s -> (s.getStartTime() == null ? 0L : s.getStartTime()) + (s.getDurationMs() == null ? 0L : s.getDurationMs())).max().orElse(start);
+            item.setStartMs(start);
+            item.setEndMs(end);
+            if (start > 0) minStart = Math.min(minStart, start);
+            if (end > 0) maxEnd = Math.max(maxEnd, end);
+
+            Map<String, Object> metrics = new LinkedHashMap<>();
+            metrics.put("tokenIn", trace.getInputTokens());
+            metrics.put("tokenOut", trace.getOutputTokens());
+            metrics.put("tokenTotal", trace.getTotalTokens());
+            metrics.put("toolCalls", trace.getToolCallCount());
+            metrics.put("durationMs", trace.getTotalDurationMs());
+            metrics.put("finishReason", spans.stream()
+                    .filter(s -> s.getSemantic() != null && s.getSemantic().get("finishReason") != null)
+                    .map(s -> s.getSemantic().get("finishReason")).findFirst().orElse(null));
+            metrics.put("retryCount", spans.stream()
+                    .filter(s -> s.getSemantic() != null && s.getSemantic().get("retryCount") != null)
+                    .mapToInt(s -> ((Number) s.getSemantic().get("retryCount")).intValue()).sum());
+            item.setMetrics(metrics);
+
+            totalTokens += trace.getTotalTokens() == null ? 0 : trace.getTotalTokens();
+            totalDuration += trace.getTotalDurationMs() == null ? 0 : trace.getTotalDurationMs();
+            items.add(item);
+        }
+
+        vo.setTraces(items);
+        vo.setTotalTokens(totalTokens);
+        vo.setTotalDurationMs(totalDuration);
+        vo.setThreadStartMs(minStart == Long.MAX_VALUE ? 0L : minStart);
+        vo.setThreadEndMs(maxEnd == Long.MIN_VALUE ? 0L : maxEnd);
+        return vo;
+    }
+
+    /** 解析 spans JSON */
+    private List<LlmTraceSpanDTO> parseSpans(String spansJson) {
+        if (spansJson == null || spansJson.isBlank()) return List.of();
+        try {
+            return objectMapper.readValue(spansJson, new TypeReference<>() {});
+        } catch (Exception e) {
+            log.warn("[LLMTrace] spans解析失败, error={}", e.getMessage());
+            return List.of();
+        }
+    }
+
+    private Long asLong(Object v) {
+        return v == null ? null : (v instanceof Number n ? n.longValue() : Long.valueOf(String.valueOf(v)));
+    }
+
+    private Integer asInt(Object v) {
+        return v == null ? null : (v instanceof Number n ? n.intValue() : Integer.valueOf(String.valueOf(v)));
+    }
+
+    private LocalDateTime asDateTime(Object v) {
+        if (v == null) return null;
+        if (v instanceof LocalDateTime ldt) return ldt;
+        if (v instanceof java.sql.Timestamp ts) return ts.toLocalDateTime();
+        return LocalDateTime.parse(String.valueOf(v));
     }
 }

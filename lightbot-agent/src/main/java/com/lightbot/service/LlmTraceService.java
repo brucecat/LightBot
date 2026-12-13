@@ -2,6 +2,8 @@ package com.lightbot.service;
 
 import com.baomidou.mybatisplus.extension.service.IService;
 import com.lightbot.vo.LlmTraceDetailVO;
+import com.lightbot.vo.ObsThreadVO;
+import com.lightbot.vo.ObsThreadTimelineVO;
 import com.lightbot.dto.LlmTraceRequestDTO;
 import com.lightbot.entity.LlmTrace;
 
@@ -100,4 +102,14 @@ public interface LlmTraceService extends IService<LlmTrace> {
      * @return 删除记录数
      */
     int cleanupByAge(int retentionDays);
+
+    /**
+     * 分页查询会话线程（thread）列表：一条长对话 = 一个 thread。
+     */
+    Map<String, Object> listThreads(Long userId, String keyword, int pageNum, int pageSize);
+
+    /**
+     * 查询会话线程的完整时序数据：thread → traces → spans。
+     */
+    ObsThreadTimelineVO getThreadTimeline(Long sessionId);
 }

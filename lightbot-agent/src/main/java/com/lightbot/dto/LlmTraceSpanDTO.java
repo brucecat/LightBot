@@ -40,6 +40,9 @@ public class LlmTraceSpanDTO {
     @Schema(description = "Span属性（模型、Token、工具参数等）")
     private Map<String, Object> attributes;
 
+    @Schema(description = "标准化语义字段（nodeType/tokenIn/tokenOut/finishReason/retryCount/currentContext/toolCalls/retrievedDocs）")
+    private Map<String, Object> semantic;
+
     /**
      * 构建 LlmTraceSpanDTO
      *

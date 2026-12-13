@@ -92,4 +92,70 @@ public interface LlmTraceMapper extends BaseMapper<LlmTrace> {
     long sumUserTokens(@Param("userId") Long userId,
                        @Param("begin") LocalDateTime begin,
                        @Param("end") LocalDateTime end);
+
+    /**
+     * 按会话（thread）聚合调用链，用于可观测页的“长对话”视图。
+     *
+     * @param userId   用户过滤（null=全部）
+     * @param keyword  会话ID / Agent 名称关键字（可空）
+     * @param limit    每页条数
+     * @param offset   偏移量
+     * @return 每行：session_id, user_id, agent_id, agent_name, trace_count, total_tokens,
+     *         total_duration_ms, first_time, last_time
+     */
+    @Select("""
+            <script>
+            SELECT session_id, user_id, agent_id, MAX(agent_name) AS agent_name,
+                   COUNT(*) AS trace_count,
+                   COALESCE(SUM(total_tokens), 0) AS total_tokens,
+                   COALESCE(SUM(total_duration_ms), 0) AS total_duration_ms,
+                   MIN(create_time) AS first_time, MAX(create_time) AS last_time
+            FROM llm_trace
+            WHERE session_id IS NOT NULL
+            <if test="userId != null"> AND user_id = #{userId} </if>
+            <if test="keyword != null and keyword != ''">
+              AND (CAST(session_id AS TEXT) LIKE CONCAT('%', #{keyword}, '%')
+                   OR agent_name ILIKE CONCAT('%', #{keyword}, '%'))
+            </if>
+            GROUP BY session_id, user_id, agent_id
+            ORDER BY MAX(create_time) DESC
+            LIMIT #{limit} OFFSET #{offset}
+            </script>
+            """)
+    List<Map<String, Object>> aggregateThreads(@Param("userId") Long userId,
+                                                @Param("keyword") String keyword,
+                                                @Param("limit") int limit,
+                                                @Param("offset") int offset);
+
+    /**
+     * 会话聚合总数（与 aggregateThreads 同过滤条件）。
+     */
+    @Select("""
+            <script>
+            SELECT COUNT(*) FROM (
+              SELECT session_id FROM llm_trace
+              WHERE session_id IS NOT NULL
+              <if test="userId != null"> AND user_id = #{userId} </if>
+              <if test="keyword != null and keyword != ''">
+                AND (CAST(session_id AS TEXT) LIKE CONCAT('%', #{keyword}, '%')
+                     OR agent_name ILIKE CONCAT('%', #{keyword}, '%'))
+              </if>
+              GROUP BY session_id, user_id, agent_id
+            ) t
+            </script>
+            """)
+    long countThreads(@Param("userId") Long userId, @Param("keyword") String keyword);
+
+    /**
+     * 近 7 天滚动基线：token 均值、耗时 P95（用于 token 异常与超时检测的阈值）
+     */
+    @Select("""
+            SELECT
+                COALESCE(AVG(total_tokens), 0) AS avg_tokens,
+                COALESCE(PERCENTILE_CONT(0.95) WITHIN GROUP (ORDER BY total_duration_ms), 0) AS p95_duration
+            FROM llm_trace
+            WHERE create_time >= CURRENT_TIMESTAMP - INTERVAL '7 days'
+              AND status = 'completed'
+            """)
+    Map<String, Object> aggregateBaseline();
 }

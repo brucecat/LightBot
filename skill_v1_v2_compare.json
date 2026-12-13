@@ -1,0 +1,102 @@
+{
+  "code": 200,
+  "message": "success",
+  "data": {
+    "baseRunId": 2131786451907305473,
+    "baseName": "Skill上线基线 v1.0.0（最终）",
+    "baseVersion": 3,
+    "baseSkillVersion": "1.0.0",
+    "targetRunId": 2131787090519396354,
+    "targetName": "Skill更新后 v2.0.0",
+    "targetVersion": 3,
+    "targetSkillVersion": "2.0.0",
+    "diffs": [
+      {
+        "trend": "flat",
+        "metric": "trials",
+        "after": 1.0,
+        "before": 1.0,
+        "delta": 0.0
+      },
+      {
+        "trend": "improved",
+        "metric": "avg_steps",
+        "after": 2.1667,
+        "before": 1.6667,
+        "delta": 0.5
+      },
+      {
+        "trend": "improved",
+        "metric": "pass_at_k",
+        "after": 1.0,
+        "before": 0.5,
+        "delta": 0.5
+      },
+      {
+        "trend": "flat",
+        "metric": "case_count",
+        "after": 6.0,
+        "before": 6.0,
+        "delta": 0.0
+      },
+      {
+        "trend": "improved",
+        "metric": "avg_latency_ms",
+        "after": 6968.0,
+        "before": 9121.0,
+        "delta": -2153.0
+      },
+      {
+        "trend": "improved",
+        "metric": "p95_latency_ms",
+        "after": 10518.0,
+        "before": 15607.0,
+        "delta": -5089.0
+      },
+      {
+        "trend": "improved",
+        "metric": "skill_hit_rate",
+        "after": 1.0,
+        "before": 0.5,
+        "delta": 0.5
+      },
+      {
+        "trend": "improved",
+        "metric": "intent_hit_rate",
+        "after": 1.0,
+        "before": 0.5,
+        "delta": 0.5
+      },
+      {
+        "trend": "improved",
+        "metric": "judge_avg_score",
+        "after": 0.8917,
+        "before": 0.8833,
+        "delta": 0.0084
+      },
+      {
+        "trend": "regressed",
+        "metric": "avg_total_tokens",
+        "after": 20591.0,
+        "before": 18529.0,
+        "delta": 2062.0
+      },
+      {
+        "trend": "improved",
+        "metric": "task_success_rate",
+        "after": 1.0,
+        "before": 0.5,
+        "delta": 0.5
+      },
+      {
+        "trend": "improved",
+        "metric": "tool_selection_accuracy",
+        "after": 1.0,
+        "before": 0.9167,
+        "delta": 0.0833
+      }
+    ],
+    "regressionCount": 1,
+    "decision": "REVIEW"
+  }
+}

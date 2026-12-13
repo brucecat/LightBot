@@ -164,6 +164,11 @@ const routes = [
         component: () => import('../views/Eval.vue'),
       },
       {
+        path: 'eval/agent',
+        name: 'AgentEval',
+        component: () => import('../views/AgentEval.vue'),
+      },
+      {
         path: 'eval/datasets',
         redirect: '/app/eval',
       },

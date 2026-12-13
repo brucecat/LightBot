@@ -19,6 +19,9 @@
         <button class="btn-outline" @click="handleRefresh" :disabled="getTabLoading(activeTab).value">
           <ReloadOutlined :spin="getTabLoading(activeTab).value" /> 刷新
         </button>
+        <button class="btn-outline" @click="router.push('/app/eval/agent')">
+          <ExperimentOutlined /> Agent/Skill 评测
+        </button>
         <a-tooltip v-if="activeTab === 'datasets'" title="示例评测集">
           <button class="btn-outline" @click="openDatasetExampleModal">
             <SnippetsOutlined />

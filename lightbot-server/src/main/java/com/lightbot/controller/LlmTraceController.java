@@ -1,7 +1,9 @@
 package com.lightbot.controller;
 
 import com.lightbot.common.Result;
+import cn.dev33.satoken.stp.StpUtil;
 import com.lightbot.vo.LlmTraceDetailVO;
+import com.lightbot.vo.ObsThreadTimelineVO;
 import com.lightbot.dto.LlmTraceRequestDTO;
 import com.lightbot.service.LlmTraceService;
 import io.swagger.v3.oas.annotations.Operation;
@@ -61,5 +63,23 @@ public class LlmTraceController {
     public Result<Void> deleteTraces(@RequestBody List<Long> ids) {
         llmTraceService.deleteByIds(ids);
         return Result.ok();
+    }
+
+    @GetMapping("/threads")
+    @Operation(summary = "会话线程列表（thread = 长对话）")
+    public Result<Map<String, Object>> listThreads(
+            @RequestParam(defaultValue = "1") int pageNum,
+            @RequestParam(defaultValue = "20") int pageSize,
+            @RequestParam(required = false) String keyword,
+            @RequestParam(required = false) Long userId,
+            @RequestParam(defaultValue = "false") boolean allUsers) {
+        Long effectiveUserId = allUsers ? null : (userId != null ? userId : StpUtil.getLoginIdAsLong());
+        return Result.ok(llmTraceService.listThreads(effectiveUserId, keyword, pageNum, pageSize));
+    }
+
+    @GetMapping("/threads/{sessionId}/timeline")
+    @Operation(summary = "会话线程时序数据（thread → traces → spans）")
+    public Result<ObsThreadTimelineVO> getThreadTimeline(@PathVariable Long sessionId) {
+        return Result.ok(llmTraceService.getThreadTimeline(sessionId));
     }
 }

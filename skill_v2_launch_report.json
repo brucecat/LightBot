@@ -1,0 +1,67 @@
+{
+  "name" : "Skill更新后 v2.0.0",
+  "gates" : [ {
+    "actual" : 1.0,
+    "metric" : "skill_hit_rate",
+    "passed" : true,
+    "threshold" : 0.8
+  }, {
+    "actual" : 0.8917,
+    "metric" : "judge_avg_score",
+    "passed" : true,
+    "threshold" : 0.7
+  }, {
+    "actual" : 1.0,
+    "metric" : "task_success_rate",
+    "passed" : true,
+    "threshold" : 0.7
+  }, {
+    "actual" : 1.0,
+    "metric" : "tool_selection_accuracy",
+    "passed" : true,
+    "threshold" : 0.8
+  } ],
+  "runId" : 2131787090519396354,
+  "summary" : {
+    "trials" : 1,
+    "avg_steps" : 2.1667,
+    "pass_at_k" : 1.0,
+    "case_count" : 6,
+    "gates_passed" : true,
+    "avg_latency_ms" : 6968,
+    "p95_latency_ms" : 10518,
+    "skill_hit_rate" : 1.0,
+    "intent_hit_rate" : 1.0,
+    "judge_avg_score" : 0.8917,
+    "avg_total_tokens" : 20591,
+    "task_success_rate" : 1.0,
+    "tool_selection_accuracy" : 1.0
+  },
+  "version" : {
+    "agentId" : 2131778978328711170,
+    "skillSlug" : "eval-calc-assistant",
+    "agentVersion" : 3,
+    "skillVersion" : "2.0.0",
+    "datasetVersion" : "v1.0"
+  },
+  "badCases" : [ ],
+  "decision" : "PASS",
+  "evalType" : "skill",
+  "reportType" : "AGENT_SKILL_LAUNCH_REPORT",
+  "generatedAt" : "2026-12-13T00:24:55.833760700",
+  "releaseNote" : "v2：强化计算类意图的优先路由与工具执行约束",
+  "skillBreakdown" : [ {
+    "cases" : 4,
+    "skill" : "eval-calc-assistant",
+    "avgTokens" : 26396.5,
+    "successRate" : 1.0,
+    "skillHitRate" : 1.0
+  }, {
+    "cases" : 2,
+    "skill" : "none",
+    "avgTokens" : 8982.0,
+    "successRate" : 1.0,
+    "skillHitRate" : 1.0
+  } ],
+  "recommendations" : [ "各项指标达标，可进入灰度发布流程。" ]
+}
