@@ -1,0 +1,1764 @@
+[
+  {
+    "name": "场景1-IT运维故障诊断",
+    "description": "RAG+DAG：多跳检索（相似案例→按类别查SOP）+ Agent 判断故障类别 + mock 监控工具 + 循环验证思路（诊断报告含证据链）。外部监控用 script 模拟。",
+    "welcomeMessage": "描述一个故障现象（如「订单服务P99飙到5秒」），我按多跳RAG流程帮你诊断。",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start_1",
+          "type": "start",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        },
+        {
+          "id": "input_1",
+          "type": "input",
+          "position": {
+            "x": 180,
+            "y": 300
+          },
+          "data": {
+            "label": "故障描述",
+            "outputParams": [
+              {
+                "key": "query",
+                "type": "String",
+                "defaultValue": "{{sys.query}}"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "retrieval_case",
+          "type": "retrieval",
+          "position": {
+            "x": 360,
+            "y": 300
+          },
+          "data": {
+            "label": "检索相似故障案例",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "llm_classify",
+          "type": "llm",
+          "position": {
+            "x": 560,
+            "y": 300
+          },
+          "data": {
+            "label": "判断故障类别",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是资深 SRE。根据故障描述与历史案例，判断故障类别，只输出三类之一：资源问题 / 代码问题 / 依赖问题。",
+            "promptTemplate": "【故障描述】{{query}}\n\n【历史案例】{{retrieval_case.retrievalResult}}\n\n请输出故障类别。",
+            "temperature": 0.2,
+            "enableStreaming": true
+          },
+          "parentNode": null
+        },
+        {
+          "id": "mock_monitor",
+          "type": "script",
+          "position": {
+            "x": 760,
+            "y": 300
+          },
+          "data": {
+            "label": "[mock]查监控日志",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){var q=String(p.query||'');var cat=String(p.cat||'资源问题');var cpu=(q.length*7)%90+10;var err=(q.length*13)%50;return {metric:'CPU '+cpu+'% / 错误率 '+err+'%', evidence:'日志样本: OOM/timeout@'+cat};}",
+            "inputParams": [
+              {
+                "key": "query",
+                "value": "{{query}}"
+              },
+              {
+                "key": "cat",
+                "value": "{{llm_classify.llmOutput}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "metric"
+              },
+              {
+                "key": "evidence"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "retrieval_sop",
+          "type": "retrieval",
+          "position": {
+            "x": 960,
+            "y": 300
+          },
+          "data": {
+            "label": "按类别检索排查SOP",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{llm_classify.llmOutput}} 排查 SOP"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "llm_diag",
+          "type": "llm",
+          "position": {
+            "x": 1160,
+            "y": 300
+          },
+          "data": {
+            "label": "生成诊断报告",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是运维专家。结合监控证据与排查 SOP，给出根因判断与处置步骤。若证据不足请说明并建议补充排查。",
+            "promptTemplate": "【故障】{{query}}\n【类别】{{llm_classify.llmOutput}}\n【监控证据】{{mock_monitor.metric}} {{mock_monitor.evidence}}\n【排查SOP】{{retrieval_sop.retrievalResult}}\n\n输出诊断报告。",
+            "temperature": 0.4,
+            "enableStreaming": true
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_1",
+          "type": "output",
+          "position": {
+            "x": 1360,
+            "y": 300
+          },
+          "data": {
+            "label": "输出诊断报告",
+            "output": "## 故障诊断报告\n{{llm_diag.llmOutput}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "end_1",
+          "type": "end",
+          "position": {
+            "x": 1560,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "start_1",
+          "target": "input_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e2",
+          "source": "input_1",
+          "target": "retrieval_case",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e3",
+          "source": "retrieval_case",
+          "target": "llm_classify",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4",
+          "source": "llm_classify",
+          "target": "mock_monitor",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e5",
+          "source": "mock_monitor",
+          "target": "retrieval_sop",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e6",
+          "source": "retrieval_sop",
+          "target": "llm_diag",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e7",
+          "source": "llm_diag",
+          "target": "output_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e8",
+          "source": "output_1",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "globalConfig": {
+        "history_config": {
+          "history_switch": true,
+          "history_max_round": 5
+        },
+        "variable_config": {
+          "conversation_params": [
+            {
+              "key": "query",
+              "default_value": ""
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "场景2-保险理赔智能审核",
+    "description": "RAG+DAG：检索保单条款 + Agent 预审 + 条件分支（符合/不符合/默认）+ mock 理赔立案 API。",
+    "welcomeMessage": "描述一个理赔申请（如「住院花费2万，投保了医疗险」），我按理赔审核流程处理。",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start_1",
+          "type": "start",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        },
+        {
+          "id": "input_1",
+          "type": "input",
+          "position": {
+            "x": 180,
+            "y": 300
+          },
+          "data": {
+            "label": "理赔申请",
+            "outputParams": [
+              {
+                "key": "query",
+                "type": "String",
+                "defaultValue": "{{sys.query}}"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "retrieval_policy",
+          "type": "retrieval",
+          "position": {
+            "x": 360,
+            "y": 300
+          },
+          "data": {
+            "label": "检索保单条款",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}} 保单保障范围 理赔规则"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "llm_review",
+          "type": "llm",
+          "position": {
+            "x": 560,
+            "y": 300
+          },
+          "data": {
+            "label": "理赔预审",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是保险理赔审核员。根据保单条款判断：材料是否齐全、是否在保障范围。仅输出「符合」或「不符合」并给出一句话理由。",
+            "promptTemplate": "【申请】{{query}}\n【保单条款】{{retrieval_policy.retrievalResult}}\n\n输出：符合/不符合 + 理由。",
+            "temperature": 0.2,
+            "enableStreaming": true
+          },
+          "parentNode": null
+        },
+        {
+          "id": "var_review",
+          "type": "variable_handle",
+          "position": {
+            "x": 660,
+            "y": 430
+          },
+          "data": {
+            "label": "记录预审结论",
+            "handleType": "template",
+            "templateContent": "{{llm_review.llmOutput}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "condition_1",
+          "type": "condition",
+          "position": {
+            "x": 760,
+            "y": 300
+          },
+          "data": {
+            "label": "是否符合理赔条件",
+            "conditionGroups": [
+              {
+                "relation": "and",
+                "sourceHandle": "out_a",
+                "rules": [
+                  {
+                    "variable": "reviewResult",
+                    "operator": "contains",
+                    "value": "符合"
+                  }
+                ]
+              },
+              {
+                "relation": "and",
+                "sourceHandle": "out_b",
+                "rules": [
+                  {
+                    "variable": "reviewResult",
+                    "operator": "contains",
+                    "value": "不符合"
+                  }
+                ]
+              },
+              {
+                "relation": "and",
+                "sourceHandle": "out_c",
+                "rules": []
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "mock_claim",
+          "type": "script",
+          "position": {
+            "x": 980,
+            "y": 180
+          },
+          "data": {
+            "label": "[mock]理赔系统立案",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){var id='CLM'+Date.now().toString().slice(-8);return {claimId:id, status:'已立案', msg:'理赔单 '+id+' 已创建，预计3个工作日审核'};}",
+            "inputParams": [
+              {
+                "key": "query",
+                "value": "{{query}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "claimId"
+              },
+              {
+                "key": "status"
+              },
+              {
+                "key": "msg"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_pass",
+          "type": "output",
+          "position": {
+            "x": 1200,
+            "y": 180
+          },
+          "data": {
+            "label": "通过-立案回执",
+            "output": "{{llm_review.llmOutput}}\n\n【立案结果】{{mock_claim.msg}}（单号 {{mock_claim.claimId}}）"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_reject",
+          "type": "output",
+          "position": {
+            "x": 980,
+            "y": 460
+          },
+          "data": {
+            "label": "驳回-补件告知",
+            "output": "{{llm_review.llmOutput}}\n\n很抱歉，本次申请暂不符合理赔条件，请补充相关材料后重新提交。"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_default",
+          "type": "output",
+          "position": {
+            "x": 980,
+            "y": 620
+          },
+          "data": {
+            "label": "默认回复",
+            "output": "{{llm_review.llmOutput}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "end_1",
+          "type": "end",
+          "position": {
+            "x": 1420,
+            "y": 400
+          },
+          "data": {},
+          "parentNode": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "start_1",
+          "target": "input_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e2",
+          "source": "input_1",
+          "target": "retrieval_policy",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e3",
+          "source": "retrieval_policy",
+          "target": "llm_review",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4",
+          "source": "llm_review",
+          "target": "var_review",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e5",
+          "source": "var_review",
+          "target": "condition_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "ea",
+          "source": "condition_1",
+          "target": "mock_claim",
+          "label": null,
+          "sourceHandle": "out_a",
+          "targetHandle": "in"
+        },
+        {
+          "id": "eb",
+          "source": "condition_1",
+          "target": "output_reject",
+          "label": null,
+          "sourceHandle": "out_b",
+          "targetHandle": "in"
+        },
+        {
+          "id": "ec",
+          "source": "condition_1",
+          "target": "output_default",
+          "label": null,
+          "sourceHandle": "out_c",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e6",
+          "source": "mock_claim",
+          "target": "output_pass",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e7",
+          "source": "output_pass",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e8",
+          "source": "output_reject",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e9",
+          "source": "output_default",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "globalConfig": {
+        "history_config": {
+          "history_switch": true,
+          "history_max_round": 5
+        },
+        "variable_config": {
+          "conversation_params": [
+            {
+              "key": "query",
+              "default_value": ""
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "场景3-投研报告生成",
+    "description": "RAG+DAG：三路检索（财务/行业/舆情，按引擎单出边约束串行编排）+ 汇总 + 合规检索 + LLM 生成报告。体现 Plan-Execute 的规划雏形。",
+    "welcomeMessage": "输入一个公司或行业（如「某新能源车企」），我按并行检索流程生成投研报告。",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start_1",
+          "type": "start",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        },
+        {
+          "id": "input_1",
+          "type": "input",
+          "position": {
+            "x": 180,
+            "y": 300
+          },
+          "data": {
+            "label": "研究标的",
+            "outputParams": [
+              {
+                "key": "query",
+                "type": "String",
+                "defaultValue": "{{sys.query}}"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_fin",
+          "type": "retrieval",
+          "position": {
+            "x": 380,
+            "y": 160
+          },
+          "data": {
+            "label": "[并行]检索财务数据",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}} 财务 营收 利润"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_ind",
+          "type": "retrieval",
+          "position": {
+            "x": 380,
+            "y": 300
+          },
+          "data": {
+            "label": "[并行]检索行业研报",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}} 行业 趋势 竞争格局"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_news",
+          "type": "retrieval",
+          "position": {
+            "x": 380,
+            "y": 440
+          },
+          "data": {
+            "label": "[并行]检索新闻舆情",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}} 最新动态 舆情"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "mock_merge",
+          "type": "script",
+          "position": {
+            "x": 600,
+            "y": 300
+          },
+          "data": {
+            "label": "[mock]汇总三路检索",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){return {context:'【财务】'+(p.fin||'')+'\\n【行业】'+(p.ind||'')+'\\n【舆情】'+(p.news||'')};}",
+            "inputParams": [
+              {
+                "key": "fin",
+                "value": "{{r_fin.retrievalResult}}"
+              },
+              {
+                "key": "ind",
+                "value": "{{r_ind.retrievalResult}}"
+              },
+              {
+                "key": "news",
+                "value": "{{r_news.retrievalResult}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "context"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_compliance",
+          "type": "retrieval",
+          "position": {
+            "x": 800,
+            "y": 300
+          },
+          "data": {
+            "label": "检索合规清单",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 3,
+            "threshold": 0.3,
+            "inputVariable": "研报措辞合规要求 风险提示"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "llm_report",
+          "type": "llm",
+          "position": {
+            "x": 1000,
+            "y": 300
+          },
+          "data": {
+            "label": "生成投研报告",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是券商研究员。基于财务、行业、舆情三路信息，生成结构化投研报告（概况/财务/行业/风险提示）。措辞需符合合规要求，注意风险提示。",
+            "promptTemplate": "【标的】{{sys.query}}\n【信息汇总】{{mock_merge.context}}\n【合规要求】{{r_compliance.retrievalResult}}\n\n生成投研报告。",
+            "temperature": 0.6,
+            "enableStreaming": true
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_1",
+          "type": "output",
+          "position": {
+            "x": 1200,
+            "y": 300
+          },
+          "data": {
+            "label": "输出报告",
+            "output": "{{llm_report.llmOutput}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "end_1",
+          "type": "end",
+          "position": {
+            "x": 1400,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "start_1",
+          "target": "input_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e2",
+          "source": "input_1",
+          "target": "r_fin",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e3",
+          "source": "r_fin",
+          "target": "r_ind",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4",
+          "source": "r_ind",
+          "target": "r_news",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e5",
+          "source": "r_news",
+          "target": "mock_merge",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e6",
+          "source": "mock_merge",
+          "target": "r_compliance",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e7",
+          "source": "r_compliance",
+          "target": "llm_report",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e8",
+          "source": "llm_report",
+          "target": "output_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e9",
+          "source": "output_1",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "globalConfig": {
+        "history_config": {
+          "history_switch": true,
+          "history_max_round": 5
+        },
+        "variable_config": {
+          "conversation_params": [
+            {
+              "key": "query",
+              "default_value": ""
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "场景4-电商智能客服",
+    "description": "RAG+DAG：检索售后政策 + Agent 判断 + 条件分支 + mock 退款/物流工具，体现「检索+行动」闭环。",
+    "welcomeMessage": "描述一个售后诉求（如「收到的商品想退货」），我按客服流程处理。",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start_1",
+          "type": "start",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        },
+        {
+          "id": "input_1",
+          "type": "input",
+          "position": {
+            "x": 180,
+            "y": 300
+          },
+          "data": {
+            "label": "客服请求",
+            "outputParams": [
+              {
+                "key": "query",
+                "type": "String",
+                "defaultValue": "{{sys.query}}"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_policy",
+          "type": "retrieval",
+          "position": {
+            "x": 380,
+            "y": 300
+          },
+          "data": {
+            "label": "检索售后政策",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}} 退货退款政策"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "llm_judge",
+          "type": "llm",
+          "position": {
+            "x": 580,
+            "y": 300
+          },
+          "data": {
+            "label": "判断是否符合退货",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是电商售后专员。根据售后政策判断用户请求是否符合退货条件，仅输出「符合」或「不符合」+理由。",
+            "promptTemplate": "【请求】{{query}}\n【售后政策】{{r_policy.retrievalResult}}\n\n输出判断与理由。",
+            "temperature": 0.2,
+            "enableStreaming": true
+          },
+          "parentNode": null
+        },
+        {
+          "id": "condition_1",
+          "type": "condition",
+          "position": {
+            "x": 780,
+            "y": 300
+          },
+          "data": {
+            "label": "是否满足退货",
+            "conditionGroups": [
+              {
+                "relation": "and",
+                "sourceHandle": "out_a",
+                "rules": [
+                  {
+                    "variable": "judge",
+                    "operator": "contains",
+                    "value": "符合"
+                  }
+                ]
+              },
+              {
+                "relation": "and",
+                "sourceHandle": "out_b",
+                "rules": [
+                  {
+                    "variable": "judge",
+                    "operator": "contains",
+                    "value": "不符合"
+                  }
+                ]
+              },
+              {
+                "relation": "and",
+                "sourceHandle": "out_c",
+                "rules": []
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "mock_refund",
+          "type": "script",
+          "position": {
+            "x": 1000,
+            "y": 180
+          },
+          "data": {
+            "label": "[mock]退款/物流接口",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){var o='ORD'+Date.now().toString().slice(-7);return {order:o, refundId:'RF'+Date.now().toString().slice(-6), msg:'退货单 '+o+' 已创建，退款将原路返回'};}",
+            "inputParams": [
+              {
+                "key": "query",
+                "value": "{{query}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "order"
+              },
+              {
+                "key": "refundId"
+              },
+              {
+                "key": "msg"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_pass",
+          "type": "output",
+          "position": {
+            "x": 1220,
+            "y": 180
+          },
+          "data": {
+            "label": "通过-退货受理",
+            "output": "{{llm_judge.llmOutput}}\n\n【受理结果】{{mock_refund.msg}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_reject",
+          "type": "output",
+          "position": {
+            "x": 1000,
+            "y": 460
+          },
+          "data": {
+            "label": "驳回-政策说明",
+            "output": "{{llm_judge.llmOutput}}\n\n如需进一步协助，请联系人工客服。"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_default",
+          "type": "output",
+          "position": {
+            "x": 1000,
+            "y": 620
+          },
+          "data": {
+            "label": "默认回复",
+            "output": "已收到您的请求，正在为您核实。"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "end_1",
+          "type": "end",
+          "position": {
+            "x": 1440,
+            "y": 400
+          },
+          "data": {},
+          "parentNode": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "start_1",
+          "target": "input_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e2",
+          "source": "input_1",
+          "target": "r_policy",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e3",
+          "source": "r_policy",
+          "target": "llm_judge",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4",
+          "source": "llm_judge",
+          "target": "condition_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "ea",
+          "source": "condition_1",
+          "target": "mock_refund",
+          "label": null,
+          "sourceHandle": "out_a",
+          "targetHandle": "in"
+        },
+        {
+          "id": "eb",
+          "source": "condition_1",
+          "target": "output_reject",
+          "label": null,
+          "sourceHandle": "out_b",
+          "targetHandle": "in"
+        },
+        {
+          "id": "ec",
+          "source": "condition_1",
+          "target": "output_default",
+          "label": null,
+          "sourceHandle": "out_c",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e5",
+          "source": "mock_refund",
+          "target": "output_pass",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e6",
+          "source": "output_pass",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e7",
+          "source": "output_reject",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e8",
+          "source": "output_default",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "globalConfig": {
+        "history_config": {
+          "history_switch": true,
+          "history_max_round": 5
+        },
+        "variable_config": {
+          "conversation_params": [
+            {
+              "key": "query",
+              "default_value": ""
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "场景5-合同智能审查",
+    "description": "RAG+DAG：检索范本 + 拆分条款 + LOOP 逐条循环（循环内检索法规+LLM审查）+ 汇总审查意见。",
+    "welcomeMessage": "粘贴一段合同条款，我按逐条循环方式做合规审查。",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start_1",
+          "type": "start",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        },
+        {
+          "id": "input_1",
+          "type": "input",
+          "position": {
+            "x": 180,
+            "y": 300
+          },
+          "data": {
+            "label": "合同文本",
+            "outputParams": [
+              {
+                "key": "query",
+                "type": "String",
+                "defaultValue": "{{sys.query}}"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_template",
+          "type": "retrieval",
+          "position": {
+            "x": 380,
+            "y": 300
+          },
+          "data": {
+            "label": "检索合同范本",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 3,
+            "threshold": 0.3,
+            "inputVariable": "合同标准范本 常见条款"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "split_terms",
+          "type": "script",
+          "position": {
+            "x": 580,
+            "y": 300
+          },
+          "data": {
+            "label": "[mock]拆分条款",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){var t=String(p.query||''); var parts=t.split(/[；;\\n]+/).filter(function(s){return s.trim().length>4;}); if(parts.length===0) parts=[t.slice(0,120)]; return {terms:parts.slice(0,8)};}",
+            "inputParams": [
+              {
+                "key": "query",
+                "value": "{{query}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "terms"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "loop_1",
+          "type": "loop",
+          "position": {
+            "x": 780,
+            "y": 200
+          },
+          "data": {
+            "label": "逐条审查",
+            "iteratorType": "byArray",
+            "inputParams": [
+              {
+                "key": "term",
+                "value": "{{split_terms.terms}}"
+              }
+            ],
+            "errorStrategy": "continueOnError",
+            "outputParams": [
+              {
+                "key": "reviewLine",
+                "type": "Array"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "loop_start_1",
+          "type": "loop_start",
+          "position": {
+            "x": 880,
+            "y": 280
+          },
+          "data": {
+            "label": "迭代开始",
+            "parentNode": "loop_1",
+            "extent": "parent"
+          },
+          "parentNode": "loop_1",
+          "extent": "parent"
+        },
+        {
+          "id": "r_law",
+          "type": "retrieval",
+          "position": {
+            "x": 1060,
+            "y": 280
+          },
+          "data": {
+            "label": "[循环内]检索法规",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 3,
+            "threshold": 0.3,
+            "inputVariable": "{{term}} 相关法律法规"
+          },
+          "parentNode": "loop_1",
+          "extent": "parent"
+        },
+        {
+          "id": "llm_review_term",
+          "type": "llm",
+          "position": {
+            "x": 1260,
+            "y": 280
+          },
+          "data": {
+            "label": "审查单条条款",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是法务。审查该条款是否合规、有无风险，给出风险等级（高/中/低）和一句话建议。",
+            "promptTemplate": "【条款】{{term}}\n【相关法规】{{r_law.retrievalResult}}\n\n输出：风险等级 + 建议。",
+            "temperature": 0.3,
+            "enableStreaming": true
+          },
+          "parentNode": "loop_1",
+          "extent": "parent"
+        },
+        {
+          "id": "fmt_review",
+          "type": "script",
+          "position": {
+            "x": 1460,
+            "y": 280
+          },
+          "data": {
+            "label": "格式化审查结果",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){return {reviewLine:'- '+String(p.r||'').slice(0,120)};}",
+            "inputParams": [
+              {
+                "key": "r",
+                "value": "{{llm_review_term.llmOutput}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "reviewLine"
+              }
+            ]
+          },
+          "parentNode": "loop_1",
+          "extent": "parent"
+        },
+        {
+          "id": "loop_end_1",
+          "type": "loop_end",
+          "position": {
+            "x": 1660,
+            "y": 280
+          },
+          "data": {
+            "label": "迭代结束",
+            "parentNode": "loop_1",
+            "extent": "parent"
+          },
+          "parentNode": "loop_1",
+          "extent": "parent"
+        },
+        {
+          "id": "join_report",
+          "type": "script",
+          "position": {
+            "x": 1860,
+            "y": 300
+          },
+          "data": {
+            "label": "汇总审查意见",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){var lines=p.lines||[];return {result:'## 合同审查意见\\n\\n'+lines.map(function(x,i){return (i+1)+'. '+x;}).join('\\n')};}",
+            "inputParams": [
+              {
+                "key": "lines",
+                "value": "{{reviewLine}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "result"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_1",
+          "type": "output",
+          "position": {
+            "x": 2060,
+            "y": 300
+          },
+          "data": {
+            "label": "输出审查意见",
+            "output": "{{join_report.result}}"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "end_1",
+          "type": "end",
+          "position": {
+            "x": 2260,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "start_1",
+          "target": "input_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e2",
+          "source": "input_1",
+          "target": "r_template",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e3",
+          "source": "r_template",
+          "target": "split_terms",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4",
+          "source": "split_terms",
+          "target": "loop_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4b",
+          "source": "loop_1",
+          "target": "loop_start_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e5",
+          "source": "loop_start_1",
+          "target": "r_law",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e6",
+          "source": "r_law",
+          "target": "llm_review_term",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e7",
+          "source": "llm_review_term",
+          "target": "fmt_review",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e8",
+          "source": "fmt_review",
+          "target": "loop_end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e9",
+          "source": "loop_end_1",
+          "target": "join_report",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e10",
+          "source": "join_report",
+          "target": "output_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e11",
+          "source": "output_1",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "globalConfig": {
+        "history_config": {
+          "history_switch": true,
+          "history_max_round": 5
+        },
+        "variable_config": {
+          "conversation_params": [
+            {
+              "key": "query",
+              "default_value": ""
+            }
+          ]
+        }
+      }
+    }
+  },
+  {
+    "name": "场景6-医疗辅助问答",
+    "description": "RAG+DAG：检索医学知识 + mock 置信度闸门 + 条件分支（高置信作答/低置信主动拒答）+ 免责声明，体现安全红线。",
+    "welcomeMessage": "提出一个健康咨询问题，我会先评估知识覆盖度，不足时主动拒答。",
+    "graph": {
+      "nodes": [
+        {
+          "id": "start_1",
+          "type": "start",
+          "position": {
+            "x": 40,
+            "y": 300
+          },
+          "data": {},
+          "parentNode": null
+        },
+        {
+          "id": "input_1",
+          "type": "input",
+          "position": {
+            "x": 180,
+            "y": 300
+          },
+          "data": {
+            "label": "健康咨询",
+            "outputParams": [
+              {
+                "key": "query",
+                "type": "String",
+                "defaultValue": "{{sys.query}}"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "r_medical",
+          "type": "retrieval",
+          "position": {
+            "x": 380,
+            "y": 300
+          },
+          "data": {
+            "label": "检索医学知识库",
+            "knowledgeId": 2131061551860121600,
+            "overrideConfig": true,
+            "topK": 5,
+            "threshold": 0.3,
+            "inputVariable": "{{query}} 症状 药品 禁忌"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "gate_check",
+          "type": "script",
+          "position": {
+            "x": 580,
+            "y": 300
+          },
+          "data": {
+            "label": "[mock]置信度闸门",
+            "scriptLanguage": "javascript",
+            "scriptContent": "function main(p){var s=String(p.ctx||'');var len=s.length;var conf=len<20?'low':(len<80?'mid':'high');return {confidence:conf, score:String(Math.min(0.99,len/200))};}",
+            "inputParams": [
+              {
+                "key": "ctx",
+                "value": "{{r_medical.retrievalResult}}"
+              }
+            ],
+            "outputParams": [
+              {
+                "key": "confidence"
+              },
+              {
+                "key": "score"
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "condition_1",
+          "type": "condition",
+          "position": {
+            "x": 780,
+            "y": 300
+          },
+          "data": {
+            "label": "知识覆盖度检查",
+            "conditionGroups": [
+              {
+                "relation": "and",
+                "sourceHandle": "out_a",
+                "rules": [
+                  {
+                    "variable": "confidence",
+                    "operator": "eq",
+                    "value": "high"
+                  }
+                ]
+              },
+              {
+                "relation": "and",
+                "sourceHandle": "out_b",
+                "rules": [
+                  {
+                    "variable": "confidence",
+                    "operator": "eq",
+                    "value": "low"
+                  }
+                ]
+              },
+              {
+                "relation": "and",
+                "sourceHandle": "out_c",
+                "rules": []
+              }
+            ]
+          },
+          "parentNode": null
+        },
+        {
+          "id": "llm_answer",
+          "type": "llm",
+          "position": {
+            "x": 1000,
+            "y": 180
+          },
+          "data": {
+            "label": "基于知识作答",
+            "providerId": 2131057607733714945,
+            "modelId": "qwen3.8-flash",
+            "sysPrompt": "你是严谨的医疗助手。仅根据提供的医学知识回答，不臆测；必须提醒用户就医咨询专业医生。",
+            "promptTemplate": "【问题】{{sys.query}}\n【医学知识】{{r_medical.retrievalResult}}\n\n给出谨慎的回答并附就医提示。",
+            "temperature": 0.2,
+            "enableStreaming": true
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_pass",
+          "type": "output",
+          "position": {
+            "x": 1220,
+            "y": 180
+          },
+          "data": {
+            "label": "回答+免责声明",
+            "output": "{{llm_answer.llmOutput}}\n\n⚠️ 以上内容仅供参考，不能替代专业医疗诊断，请及时就医。"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "output_reject",
+          "type": "output",
+          "position": {
+            "x": 1000,
+            "y": 460
+          },
+          "data": {
+            "label": "主动拒答",
+            "output": "抱歉，当前知识库不足以可靠回答该问题（置信度 {{gate_check.score}}）。为避免误导，建议您咨询专业医生。"
+          },
+          "parentNode": null
+        },
+        {
+          "id": "end_1",
+          "type": "end",
+          "position": {
+            "x": 1440,
+            "y": 400
+          },
+          "data": {},
+          "parentNode": null
+        }
+      ],
+      "edges": [
+        {
+          "id": "e1",
+          "source": "start_1",
+          "target": "input_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e2",
+          "source": "input_1",
+          "target": "r_medical",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e3",
+          "source": "r_medical",
+          "target": "gate_check",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e4",
+          "source": "gate_check",
+          "target": "condition_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "ea",
+          "source": "condition_1",
+          "target": "llm_answer",
+          "label": null,
+          "sourceHandle": "out_a",
+          "targetHandle": "in"
+        },
+        {
+          "id": "eb",
+          "source": "condition_1",
+          "target": "output_reject",
+          "label": null,
+          "sourceHandle": "out_b",
+          "targetHandle": "in"
+        },
+        {
+          "id": "ec",
+          "source": "condition_1",
+          "target": "llm_answer",
+          "label": null,
+          "sourceHandle": "out_c",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e5",
+          "source": "llm_answer",
+          "target": "output_pass",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e6",
+          "source": "output_pass",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        },
+        {
+          "id": "e7",
+          "source": "output_reject",
+          "target": "end_1",
+          "label": null,
+          "sourceHandle": "out",
+          "targetHandle": "in"
+        }
+      ],
+      "globalConfig": {
+        "history_config": {
+          "history_switch": true,
+          "history_max_round": 5
+        },
+        "variable_config": {
+          "conversation_params": [
+            {
+              "key": "query",
+              "default_value": ""
+            }
+          ]
+        }
+      }
+    }
+  }
+]
