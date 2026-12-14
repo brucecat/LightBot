@@ -46,6 +46,10 @@
       </div>
     </div>
 
+    <div class="card-surface quality-card">
+      <EvalQualityPanel />
+    </div>
+
     <div class="card-surface auto-run-card">
       <div class="auto-run-head">
         <span class="auto-run-title">发布自动回归</span>
@@ -154,6 +158,25 @@
           </div>
         </div>
 
+        <div class="section-block" v-if="layeredList.length">
+          <div class="section-title">分层评估（数据飞轮阶段二）</div>
+          <div class="layer-grid">
+            <div v-for="layer in layeredList" :key="layer.key" class="layer-card">
+              <div class="layer-card-head">
+                <span class="layer-name">{{ layer.name }}</span>
+                <span class="layer-score" :class="scoreClass(layer.score)">{{ layer.score == null ? '-' : fmtPct(layer.score) }}</span>
+              </div>
+              <a-progress :percent="layer.score == null ? 0 : Math.round(layer.score * 100)"
+                          :show-info="false" :stroke-color="scoreStroke(layer.score)" size="small" />
+              <div class="layer-items">
+                <span v-for="(v, k) in layer.items" :key="k" class="layer-item">
+                  {{ layerLabel(k) }}={{ formatLayerValue(k, v) }}
+                </span>
+              </div>
+            </div>
+          </div>
+        </div>
+
         <div class="section-block">
           <div class="section-title">上线门禁</div>
           <div class="gate-summary">
@@ -252,6 +275,7 @@ import {
 import { formatTime } from '../utils/format'
 import { getLatestAutoRuns } from '../api/evalAutoRun'
 import EvalFlowDiagram from '../components/eval/EvalFlowDiagram.vue'
+import EvalQualityPanel from '../components/eval/EvalQualityPanel.vue'
 
 const loading = ref(false)
 const runs = ref([])
@@ -350,6 +374,12 @@ const primaryMetrics = computed(() => {
       valueClass: d.rate && v != null ? (v >= 0.8 ? 'good' : v >= 0.6 ? 'warn' : 'bad') : '',
     }
   })
+})
+
+const layeredList = computed(() => {
+  const lm = detailReport.value?.layered_metrics || {}
+  const names = { outcome: '结果层', process: '过程层', efficiency: '效率层', risk: '风险层', cost: '成本层' }
+  return Object.keys(names).map(key => ({ key, name: names[key], ...(lm[key] || {}) }))
 })
 
 const markdownReport = computed(() => {
@@ -508,6 +538,22 @@ function truncate(s, n) {
   return str.length > n ? str.slice(0, n) + '…' : str
 }
 function onCaseExpand(keys) { expandedCaseKeys.value = keys }
+
+const layerLabelMap = {
+  task_success_rate: '任务成功', pass_at_k: 'pass@k', intent_hit_rate: '意图命中',
+  skill_hit_rate: 'Skill命中', tool_selection_accuracy: '工具准确', avg_steps: '平均步数',
+  avg_latency_ms: '平均延迟', p95_latency_ms: 'P95延迟', judge_avg_score: 'Judge分',
+  judge_agreement_rate: '复核一致率', judge_avg_score_delta: '分差', reviewed_count: '已复核',
+  avg_total_tokens: '平均Token', avg_cost_yuan: '平均成本',
+}
+function layerLabel(k) { return layerLabelMap[k] || k }
+function formatLayerValue(k, v) {
+  if (k === 'avg_cost_yuan') return '¥' + Number(v).toFixed(4)
+  if (typeof v === 'number' && (k.endsWith('_rate') || k === 'judge_avg_score' || k === 'pass_at_k')) return (v * 100).toFixed(1) + '%'
+  return v
+}
+function scoreClass(s) { s = Number(s); return s >= 0.8 ? 'good' : s >= 0.6 ? 'warn' : 'bad' }
+function scoreStroke(s) { s = Number(s); return s >= 0.8 ? '#52c41a' : s >= 0.6 ? '#faad14' : '#ff4d4f' }
 </script>
 
 <style scoped>
@@ -521,6 +567,7 @@ function onCaseExpand(keys) { expandedCaseKeys.value = keys }
 .runs-card { padding: 8px 12px; }
 .compare-panel { padding: 14px 16px; margin-bottom: 14px; }
 .auto-run-card { padding: 14px 16px; margin-bottom: 14px; }
+.quality-card { padding: 14px 16px; margin-bottom: 14px; }
 .auto-run-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
 .auto-run-title { font-size: 14px; font-weight: 500; }
 .auto-run-desc { font-size: 12px; color: var(--color-text-secondary); flex: 1; }
@@ -566,4 +613,14 @@ function onCaseExpand(keys) { expandedCaseKeys.value = keys }
 .delta-good { color: var(--color-success); }
 .delta-bad { color: var(--color-error); }
 .delta-flat { color: var(--color-text-secondary); }
+.layer-grid { display: grid; grid-template-columns: repeat(auto-fill, minmax(240px, 1fr)); gap: 12px; }
+.layer-card { border: 1px solid var(--color-border); border-radius: 8px; padding: 12px 14px; }
+.layer-card-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 8px; }
+.layer-name { font-weight: 600; font-size: 13px; }
+.layer-score { font-size: 18px; font-weight: 600; }
+.layer-score.good { color: var(--color-success); }
+.layer-score.warn { color: var(--color-warning); }
+.layer-score.bad { color: var(--color-error); }
+.layer-items { display: flex; flex-wrap: wrap; gap: 6px 10px; margin-top: 8px; }
+.layer-item { font-size: 11px; color: var(--color-text-secondary); }
 </style>
