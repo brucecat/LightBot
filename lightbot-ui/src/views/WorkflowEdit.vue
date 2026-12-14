@@ -956,11 +956,23 @@ function applyWorkflowGraph(graph) {
       }
     }
   }
-  const migratedNodes = (graph.nodes || []).map(migrateWorkflowNode).map(n => ({
-    ...n,
-    position: normalizePosition(n.position),
-    ...(n.parentNode ? { parentNode: n.parentNode, extent: n.extent || 'parent', zIndex: n.zIndex ?? 10 } : {}),
-  }))
+  const rawNodes = (graph.nodes || []).map(migrateWorkflowNode)
+  const absPosMap = new Map(rawNodes.map(n => [n.id, normalizePosition(n.position)]))
+  const migratedNodes = rawNodes.map(n => {
+    let pos = normalizePosition(n.position)
+    // 容器子节点（loop/batch 等）坐标需转换为相对父节点的偏移，否则会渲染到容器外
+    if (n.parentNode && absPosMap.has(n.parentNode)) {
+      const pp = absPosMap.get(n.parentNode)
+      if (pos.x >= pp.x && pos.y >= pp.y) {
+        pos = { x: Math.max(24, pos.x - pp.x), y: Math.max(56, pos.y - pp.y) }
+      }
+    }
+    return {
+      ...n,
+      position: pos,
+      ...(n.parentNode ? { parentNode: n.parentNode, extent: n.extent || 'parent', zIndex: n.zIndex ?? 10 } : {}),
+    }
+  })
   const withBuiltins = ensureGroupBuiltins(migratedNodes, graph.edges || [])
   nodes.value = sortNodesParentFirst(withBuiltins.nodes.map(n => ensureNodeDraggable(migrateGroupNodeFields(n))))
   edges.value = applyWorkflowBezierEdgeStyle(normalizeWorkflowEdges(withBuiltins.edges))

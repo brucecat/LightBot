@@ -9,8 +9,8 @@
           "id": "start_1",
           "type": "start",
           "position": {
-            "x": 40,
-            "y": 300
+            "x": 60,
+            "y": 140
           },
           "data": {},
           "parentNode": null
@@ -19,8 +19,8 @@
           "id": "input_1",
           "type": "input",
           "position": {
-            "x": 180,
-            "y": 300
+            "x": 340,
+            "y": 140
           },
           "data": {
             "label": "故障描述",
@@ -38,8 +38,8 @@
           "id": "retrieval_case",
           "type": "retrieval",
           "position": {
-            "x": 360,
-            "y": 300
+            "x": 620,
+            "y": 140
           },
           "data": {
             "label": "检索相似故障案例",
@@ -55,8 +55,8 @@
           "id": "llm_classify",
           "type": "llm",
           "position": {
-            "x": 560,
-            "y": 300
+            "x": 620,
+            "y": 340
           },
           "data": {
             "label": "判断故障类别",
@@ -73,8 +73,8 @@
           "id": "mock_monitor",
           "type": "script",
           "position": {
-            "x": 760,
-            "y": 300
+            "x": 340,
+            "y": 340
           },
           "data": {
             "label": "[mock]查监控日志",
@@ -105,8 +105,8 @@
           "id": "retrieval_sop",
           "type": "retrieval",
           "position": {
-            "x": 960,
-            "y": 300
+            "x": 60,
+            "y": 340
           },
           "data": {
             "label": "按类别检索排查SOP",
@@ -122,8 +122,8 @@
           "id": "llm_diag",
           "type": "llm",
           "position": {
-            "x": 1160,
-            "y": 300
+            "x": 60,
+            "y": 540
           },
           "data": {
             "label": "生成诊断报告",
@@ -140,8 +140,8 @@
           "id": "output_1",
           "type": "output",
           "position": {
-            "x": 1360,
-            "y": 300
+            "x": 340,
+            "y": 540
           },
           "data": {
             "label": "输出诊断报告",
@@ -153,8 +153,8 @@
           "id": "end_1",
           "type": "end",
           "position": {
-            "x": 1560,
-            "y": 300
+            "x": 620,
+            "y": 540
           },
           "data": {},
           "parentNode": null
@@ -1138,8 +1138,8 @@
           "id": "start_1",
           "type": "start",
           "position": {
-            "x": 40,
-            "y": 300
+            "x": 60,
+            "y": 180
           },
           "data": {},
           "parentNode": null
@@ -1148,8 +1148,8 @@
           "id": "input_1",
           "type": "input",
           "position": {
-            "x": 180,
-            "y": 300
+            "x": 260,
+            "y": 180
           },
           "data": {
             "label": "合同文本",
@@ -1167,8 +1167,8 @@
           "id": "r_template",
           "type": "retrieval",
           "position": {
-            "x": 380,
-            "y": 300
+            "x": 460,
+            "y": 180
           },
           "data": {
             "label": "检索合同范本",
@@ -1184,8 +1184,8 @@
           "id": "split_terms",
           "type": "script",
           "position": {
-            "x": 580,
-            "y": 300
+            "x": 660,
+            "y": 180
           },
           "data": {
             "label": "[mock]拆分条款",
@@ -1209,8 +1209,8 @@
           "id": "loop_1",
           "type": "loop",
           "position": {
-            "x": 780,
-            "y": 200
+            "x": 860,
+            "y": 180
           },
           "data": {
             "label": "逐条审查",
@@ -1235,8 +1235,8 @@
           "id": "loop_start_1",
           "type": "loop_start",
           "position": {
-            "x": 880,
-            "y": 280
+            "x": 900,
+            "y": 400
           },
           "data": {
             "label": "迭代开始",
@@ -1250,8 +1250,8 @@
           "id": "r_law",
           "type": "retrieval",
           "position": {
-            "x": 1060,
-            "y": 280
+            "x": 1080,
+            "y": 400
           },
           "data": {
             "label": "[循环内]检索法规",
@@ -1269,7 +1269,7 @@
           "type": "llm",
           "position": {
             "x": 1260,
-            "y": 280
+            "y": 400
           },
           "data": {
             "label": "审查单条条款",
@@ -1287,8 +1287,8 @@
           "id": "fmt_review",
           "type": "script",
           "position": {
-            "x": 1460,
-            "y": 280
+            "x": 1440,
+            "y": 400
           },
           "data": {
             "label": "格式化审查结果",
@@ -1313,8 +1313,8 @@
           "id": "loop_end_1",
           "type": "loop_end",
           "position": {
-            "x": 1660,
-            "y": 280
+            "x": 1620,
+            "y": 400
           },
           "data": {
             "label": "迭代结束",
@@ -1328,8 +1328,8 @@
           "id": "join_report",
           "type": "script",
           "position": {
-            "x": 1860,
-            "y": 300
+            "x": 1620,
+            "y": 620
           },
           "data": {
             "label": "汇总审查意见",
@@ -1353,8 +1353,8 @@
           "id": "output_1",
           "type": "output",
           "position": {
-            "x": 2060,
-            "y": 300
+            "x": 1440,
+            "y": 620
           },
           "data": {
             "label": "输出审查意见",
@@ -1366,8 +1366,8 @@
           "id": "end_1",
           "type": "end",
           "position": {
-            "x": 2260,
-            "y": 300
+            "x": 1260,
+            "y": 620
           },
           "data": {},
           "parentNode": null

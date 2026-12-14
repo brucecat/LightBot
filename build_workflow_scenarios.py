@@ -66,24 +66,24 @@ def inp_node(nid, x, y, label="用户输入"):
 # ========== 场景 1：IT 运维智能故障诊断（多跳 RAG + 循环验证 + 工具 mock） ==========
 def scenario_ops():
     nodes = [
-        node("start_1","start",40,300,{}),
-        inp_node("input_1",180,300,"故障描述"),
-        retrieval("retrieval_case",360,300,"检索相似故障案例","{{query}}",5),
-        llm("llm_classify",560,300,"判断故障类别",
+        node("start_1","start",60,140,{}),
+        inp_node("input_1",340,140,"故障描述"),
+        retrieval("retrieval_case",620,140,"检索相似故障案例","{{query}}",5),
+        llm("llm_classify",620,340,"判断故障类别",
             "你是资深 SRE。根据故障描述与历史案例，判断故障类别，只输出三类之一：资源问题 / 代码问题 / 依赖问题。",
             "【故障描述】{{query}}\n\n【历史案例】{{retrieval_case.retrievalResult}}\n\n请输出故障类别。",0.2),
-        script("mock_monitor",760,300,"[mock]查监控日志",
+        script("mock_monitor",340,340,"[mock]查监控日志",
             "function main(p){var q=String(p.query||'');var cat=String(p.cat||'资源问题');"
             "var cpu=(q.length*7)%90+10;var err=(q.length*13)%50;"
             "return {metric:'CPU '+cpu+'% / 错误率 '+err+'%', evidence:'日志样本: OOM/timeout@'+cat};}",
             [{"key":"query","value":"{{query}}"},{"key":"cat","value":"{{llm_classify.llmOutput}}"}],
             ["metric","evidence"]),
-        retrieval("retrieval_sop",960,300,"按类别检索排查SOP","{{llm_classify.llmOutput}} 排查 SOP",5),
-        llm("llm_diag",1160,300,"生成诊断报告",
+        retrieval("retrieval_sop",60,340,"按类别检索排查SOP","{{llm_classify.llmOutput}} 排查 SOP",5),
+        llm("llm_diag",60,540,"生成诊断报告",
             "你是运维专家。结合监控证据与排查 SOP，给出根因判断与处置步骤。若证据不足请说明并建议补充排查。",
             "【故障】{{query}}\n【类别】{{llm_classify.llmOutput}}\n【监控证据】{{mock_monitor.metric}} {{mock_monitor.evidence}}\n【排查SOP】{{retrieval_sop.retrievalResult}}\n\n输出诊断报告。",0.4),
-        out_node("output_1",1360,300,"输出诊断报告","## 故障诊断报告\n{{llm_diag.llmOutput}}"),
-        end_node("end_1",1560,300),
+        out_node("output_1",340,540,"输出诊断报告","## 故障诊断报告\n{{llm_diag.llmOutput}}"),
+        end_node("end_1",620,540),
     ]
     edges = [
         edge("e1","start_1","input_1"), edge("e2","input_1","retrieval_case"),
@@ -217,31 +217,31 @@ def scenario_ecommerce():
 # ========== 场景 5：合同智能审查（逐条循环 LOOP + 法规检索 + 汇总） ==========
 def scenario_contract():
     nodes = [
-        node("start_1","start",40,300,{}),
-        inp_node("input_1",180,300,"合同文本"),
-        retrieval("r_template",380,300,"检索合同范本","合同标准范本 常见条款",3),
-        script("split_terms",580,300,"[mock]拆分条款",
+        node("start_1","start",60,180,{}),
+        inp_node("input_1",260,180,"合同文本"),
+        retrieval("r_template",460,180,"检索合同范本","合同标准范本 常见条款",3),
+        script("split_terms",660,180,"[mock]拆分条款",
             "function main(p){var t=String(p.query||''); var parts=t.split(/[；;\\n]+/).filter(function(s){return s.trim().length>4;}); if(parts.length===0) parts=[t.slice(0,120)]; return {terms:parts.slice(0,8)};}",
             [{"key":"query","value":"{{query}}"}],["terms"]),
-        node("loop_1","loop",780,200,{
+        node("loop_1","loop",860,180,{
             "label":"逐条审查","iteratorType":"byArray",
             "inputParams":[{"key":"term","value":"{{split_terms.terms}}"}],
             "errorStrategy":"continueOnError",
             "outputParams":[{"key":"reviewLine","type":"Array"}]}),
-        node("loop_start_1","loop_start",880,280,{"label":"迭代开始","parentNode":"loop_1","extent":"parent"}),
-        retrieval("r_law",1060,280,"[循环内]检索法规","{{term}} 相关法律法规",3),
-        llm("llm_review_term",1260,280,"审查单条条款",
+        node("loop_start_1","loop_start",900,400,{"label":"迭代开始","parentNode":"loop_1","extent":"parent"}),
+        retrieval("r_law",1080,400,"[循环内]检索法规","{{term}} 相关法律法规",3),
+        llm("llm_review_term",1260,400,"审查单条条款",
             "你是法务。审查该条款是否合规、有无风险，给出风险等级（高/中/低）和一句话建议。",
             "【条款】{{term}}\n【相关法规】{{r_law.retrievalResult}}\n\n输出：风险等级 + 建议。",0.3),
-        script("fmt_review",1460,280,"格式化审查结果",
+        script("fmt_review",1440,400,"格式化审查结果",
             "function main(p){return {reviewLine:'- '+String(p.r||'').slice(0,120)};}",
             [{"key":"r","value":"{{llm_review_term.llmOutput}}"}],["reviewLine"]),
-        node("loop_end_1","loop_end",1660,280,{"label":"迭代结束","parentNode":"loop_1","extent":"parent"}),
-        script("join_report",1860,300,"汇总审查意见",
+        node("loop_end_1","loop_end",1620,400,{"label":"迭代结束","parentNode":"loop_1","extent":"parent"}),
+        script("join_report",1620,620,"汇总审查意见",
             "function main(p){var lines=p.lines||[];return {result:'## 合同审查意见\\n\\n'+lines.map(function(x,i){return (i+1)+'. '+x;}).join('\\n')};}",
             [{"key":"lines","value":"{{reviewLine}}"}],["result"]),
-        out_node("output_1",2060,300,"输出审查意见","{{join_report.result}}"),
-        end_node("end_1",2260,300),
+        out_node("output_1",1440,620,"输出审查意见","{{join_report.result}}"),
+        end_node("end_1",1260,620),
     ]
     # 修正 loop 子节点 parentNode
     for nid in ["loop_start_1","r_law","llm_review_term","fmt_review","loop_end_1"]:
