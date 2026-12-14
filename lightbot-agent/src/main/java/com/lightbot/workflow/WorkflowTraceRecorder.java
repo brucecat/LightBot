@@ -61,6 +61,27 @@ public class WorkflowTraceRecorder {
     }
 
     /**
+     * 编排页调试运行写入统一 trace（数据飞轮 Trace 统一）。
+     * 复用 buildTraceEntity 的 span 构建与语义能力，workflow_test_run 仍双写保留。
+     */
+    public void recordFromTestRun(Long agentId, String runId, Long userId, String userInput,
+                                  String result, long durationMs, List<Map<String, Object>> events,
+                                  boolean suspended) {
+        if (runId == null || runId.isBlank()) {
+            return;
+        }
+        try {
+            long startMs = System.currentTimeMillis() - Math.max(durationMs, 0);
+            LlmTrace trace = buildTraceEntity(runId, null, agentId, null, userId, userInput,
+                    null, events, result, startMs, suspended, null);
+            llmTraceService.upsertWorkflowTrace(trace);
+        } catch (Exception e) {
+            log.warn("[WorkflowTraceRecorder] 调试运行 trace 写入失败（不影响运行）: runId={}, err={}",
+                    runId, e.getMessage());
+        }
+    }
+
+    /**
      * Chat 工作流执行异常时写入失败 trace
      */
     public void recordFailureFromChat(String requestId, Long sessionId, Long agentId, String agentName,

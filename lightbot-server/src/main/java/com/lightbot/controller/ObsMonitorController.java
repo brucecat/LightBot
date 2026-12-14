@@ -1,6 +1,7 @@
 package com.lightbot.controller;
 
 import com.lightbot.common.Result;
+import com.lightbot.service.BadCaseToDatasetService;
 import com.lightbot.service.ObsMonitorService;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -19,6 +20,7 @@ import java.util.Map;
 public class ObsMonitorController {
 
     private final ObsMonitorService service;
+    private final BadCaseToDatasetService badCaseToDatasetService;
 
     @GetMapping("/anomalies")
     @Operation(summary = "异常事件列表")
@@ -68,6 +70,20 @@ public class ObsMonitorController {
         return Result.ok(Map.of("id", service.convertToBadCase(id,
                 expected == null ? null : String.valueOf(expected),
                 reason == null ? null : String.valueOf(reason)).getId()));
+    }
+
+    @PostMapping("/badcases/{id}/to-dataset")
+    @Operation(summary = "BadCase 转入黄金集（数据飞轮资产沉淀）")
+    public Result<Map<String, Object>> toDataset(@PathVariable Long id, @RequestBody Map<String, Object> body) {
+        Object datasetId = body.get("datasetId");
+        Object expected = body.get("expectedOutput");
+        if (datasetId == null) {
+            return Result.fail(400, "datasetId 不能为空");
+        }
+        Long itemId = badCaseToDatasetService.convertBadCaseToDatasetItem(id,
+                Long.valueOf(String.valueOf(datasetId)),
+                expected == null ? null : String.valueOf(expected)).getId();
+        return Result.ok(Map.of("itemId", itemId == null ? "" : itemId));
     }
 
     @PutMapping("/badcases/{id}")

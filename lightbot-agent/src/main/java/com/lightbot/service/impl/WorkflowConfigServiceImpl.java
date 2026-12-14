@@ -178,6 +178,10 @@ public class WorkflowConfigServiceImpl implements WorkflowConfigService {
                     ctx.initialVariables(), ctx.runId());
             finalizeTestResult(result, ctx);
             workflowTestRunService.finishRun(ctx.runId(), result, System.currentTimeMillis() - startMs, null);
+            workflowTraceRecorder.recordFromTestRun(
+                    ctx.agent().getId(), ctx.runId(), ctx.agent().getUserId(),
+                    request.getInput(), result.getOutput(), System.currentTimeMillis() - startMs,
+                    ctx.events(), Boolean.TRUE.equals(result.getSuspended()));
             return result;
         } catch (Exception e) {
             workflowTestRunService.finishRun(ctx.runId(), null, System.currentTimeMillis() - startMs, e.getMessage());

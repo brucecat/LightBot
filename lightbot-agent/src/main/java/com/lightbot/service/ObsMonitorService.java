@@ -7,6 +7,7 @@ import com.lightbot.common.BizException;
 import com.lightbot.dto.LlmTraceSpanDTO;
 import com.lightbot.entity.EvalBadCase;
 import com.lightbot.entity.LlmTrace;
+import com.lightbot.entity.MessageFeedback;
 import com.lightbot.entity.ObsAnomalyEvent;
 import com.lightbot.enums.ErrorCode;
 import com.lightbot.mapper.EvalBadCaseMapper;
@@ -16,6 +17,7 @@ import com.lightbot.util.LlmTraceSemantics;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Propagation;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
@@ -158,6 +160,47 @@ public class ObsMonitorService {
         a.setStatus("CONVERTED");
         a.setHandleTime(LocalDateTime.now());
         anomalyMapper.updateById(a);
+        return bc;
+    }
+
+    /**
+     * 用户反馈回流 BadCase（数据飞轮：反馈 → 评估）。
+     * 幂等：同 feedbackId 的 BadCase 不重复入池。
+     *
+     * @param fb           反馈记录（显式 dislike 或隐式信号）
+     * @param input        原始用户问题
+     * @param actualOutput Agent 实际回答
+     * @param trajectory    轨迹快照（llm_trace.spans）
+     * @return 入池的 BadCase（重复时返回已存在记录）
+     */
+    @Transactional(propagation = Propagation.REQUIRES_NEW)
+    public EvalBadCase ingestFeedbackAsBadCase(MessageFeedback fb,
+                                               String input, String actualOutput, String trajectory) {
+        String fingerprint = "feedback:" + fb.getId();
+        Long exists = badCaseMapper.selectCount(new LambdaQueryWrapper<EvalBadCase>()
+                .eq(EvalBadCase::getFingerprint, fingerprint));
+        if (exists != null && exists > 0) {
+            return badCaseMapper.selectOne(new LambdaQueryWrapper<EvalBadCase>()
+                    .eq(EvalBadCase::getFingerprint, fingerprint).last("LIMIT 1"));
+        }
+        EvalBadCase bc = new EvalBadCase();
+        bc.setSource("FEEDBACK");
+        bc.setSourceType("feedback");
+        bc.setFeedbackId(fb.getId());
+        bc.setUserId(fb.getUserId());
+        bc.setAgentId(fb.getAgentId());
+        bc.setSessionId(fb.getSessionId());
+        bc.setTraceId(fb.getTraceId());
+        bc.setRequestId(fb.getRequestId());
+        bc.setInput(input);
+        bc.setActualOutput(actualOutput);
+        bc.setTrajectory(trajectory);
+        bc.setReason(fb.getReason());
+        bc.setSeverity("retry".equals(fb.getSignalType()) ? "warning" : "info");
+        bc.setStatus("PENDING");
+        bc.setFingerprint(fingerprint);
+        bc.setTags(toJson(List.of(fb.getSignalType() == null ? "explicit" : fb.getSignalType())));
+        badCaseMapper.insert(bc);
         return bc;
     }
 

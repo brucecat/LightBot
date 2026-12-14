@@ -23,6 +23,7 @@ import com.lightbot.mapper.AgentMapper;
 import com.lightbot.mapper.AgentVersionMapper;
 import com.lightbot.service.AgentService;
 import com.lightbot.service.AgentVersionService;
+import com.lightbot.service.EvalAutoTrigger;
 import com.lightbot.service.KnowledgeService;
 import com.lightbot.service.McpServerService;
 import com.lightbot.service.SkillService;
@@ -66,12 +67,15 @@ public class AgentVersionServiceImpl implements AgentVersionService {
     private final SkillService skillService;
     /** 延迟解析：AgentServiceImpl 反向依赖 AgentVersionService，ObjectProvider 取 bean 时打破构造期循环 */
     private final ObjectProvider<AgentService> agentServiceProvider;
+    /** 延迟解析：EvalAutoTrigger 依赖 AgentService，ObjectProvider 打破构造期循环 */
+    private final ObjectProvider<EvalAutoTrigger> evalAutoTriggerProvider;
 
     public AgentVersionServiceImpl(AgentMapper agentMapper, AgentVersionMapper agentVersionMapper,
                                    ObjectMapper objectMapper, KnowledgeService knowledgeService,
                                    ToolService toolService, McpServerService mcpServerService,
                                    SubAgentService subAgentService, SkillService skillService,
-                                   ObjectProvider<AgentService> agentServiceProvider) {
+                                   ObjectProvider<AgentService> agentServiceProvider,
+                                   ObjectProvider<EvalAutoTrigger> evalAutoTriggerProvider) {
         this.agentMapper = agentMapper;
         this.agentVersionMapper = agentVersionMapper;
         this.objectMapper = objectMapper;
@@ -81,6 +85,7 @@ public class AgentVersionServiceImpl implements AgentVersionService {
         this.subAgentService = subAgentService;
         this.skillService = skillService;
         this.agentServiceProvider = agentServiceProvider;
+        this.evalAutoTriggerProvider = evalAutoTriggerProvider;
     }
 
     /**
@@ -155,6 +160,8 @@ public class AgentVersionServiceImpl implements AgentVersionService {
         agent.setPublishTime(LocalDateTime.now());
         stripLegacyWorkflowFromAgentConfig(agent);
         agentMapper.updateById(agent);
+
+        triggerAutoRegression(agentId, nextVersion, "workflow");
 
         Map<String, Object> result = new HashMap<>();
         result.put("version", nextVersion);
@@ -662,10 +669,24 @@ public class AgentVersionServiceImpl implements AgentVersionService {
         agent.setPublishTime(LocalDateTime.now());
         agentMapper.updateById(agent);
 
+        triggerAutoRegression(agentId, nextVersion, "agent");
+
         Map<String, Object> result = new HashMap<>();
         result.put("version", nextVersion);
         result.put("status", AgentStatus.PUBLISHED.getCode());
         return result;
+    }
+
+    /** 发布后异步触发自动回归（失败不影响发布） */
+    private void triggerAutoRegression(Long agentId, Integer version, String type) {
+        try {
+            EvalAutoTrigger trigger = evalAutoTriggerProvider.getIfAvailable();
+            if (trigger != null) {
+                trigger.onAgentPublished(agentId, version, type);
+            }
+        } catch (Exception e) {
+            log.warn("[飞轮] 自动回归触发跳过: agentId={}, err={}", agentId, e.getMessage());
+        }
     }
 
     @Override

@@ -4,6 +4,7 @@ import com.baomidou.mybatisplus.extension.plugins.pagination.Page;
 import com.lightbot.common.Result;
 import cn.dev33.satoken.stp.StpUtil;
 import com.lightbot.dto.ChatRequestDTO;
+import com.lightbot.dto.ChatSignalRequestDTO;
 import com.lightbot.dto.MessageFeedbackRequestDTO;
 import com.lightbot.vo.MessageFeedbackVO;
 import com.lightbot.vo.RagReferenceVO;
@@ -11,6 +12,7 @@ import com.lightbot.dto.ReconnectDTO;
 import com.lightbot.entity.MessageFeedback;
 import com.lightbot.interceptor.ApiKeyAuthInterceptor;
 import com.lightbot.service.ChatService;
+import com.lightbot.service.ChatSignalService;
 import com.lightbot.service.MessageFeedbackService;
 import com.lightbot.service.chat.ChatStreamSseHelper;
 import com.lightbot.service.chat.SseEventBuffer;
@@ -41,6 +43,7 @@ public class ChatController {
     private final ChatService chatService;
     private final ChatAttachmentService chatAttachmentService;
     private final MessageFeedbackService messageFeedbackService;
+    private final ChatSignalService chatSignalService;
     private final SseEventBuffer eventBuffer;
     private final ChatStreamSseHelper chatStreamSseHelper;
 
@@ -153,6 +156,13 @@ public class ChatController {
     }
 
     // ========== 消息反馈 ==========
+
+    @Operation(summary = "上报隐式信号（retry/interrupt/followup/adopt）")
+    @PostMapping("/messages/signals")
+    public Result<MessageFeedback> submitSignal(@Valid @RequestBody ChatSignalRequestDTO request) {
+        long userId = StpUtil.getLoginIdAsLong();
+        return Result.ok(chatSignalService.record(userId, request));
+    }
 
     @Operation(summary = "提交消息反馈（👍/👎，重复提交切换/取消）")
     @PostMapping("/messages/{messageId}/feedback")
