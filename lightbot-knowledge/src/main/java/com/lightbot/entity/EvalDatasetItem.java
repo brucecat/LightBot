@@ -35,6 +35,26 @@ public class EvalDatasetItem {
     @Schema(description = "数据内容")
     private String dataContent;
 
+    @TableField("difficulty")
+    @Schema(description = "难度：EASY/MEDIUM/HARD")
+    private String difficulty;
+
+    @TableField("quality_tier")
+    @Schema(description = "质量层：CORE/REGRESSION/REDLINE")
+    private String qualityTier;
+
+    @TableField(value = "tags", typeHandler = JsonbTypeHandler.class, jdbcType = JdbcType.OTHER)
+    @Schema(description = "标签(JSON数组)")
+    private String tags;
+
+    @TableField("fingerprint")
+    @Schema(description = "去重指纹：SHA-256(normalize(input+reference_output))")
+    private String fingerprint;
+
+    @TableField("is_active")
+    @Schema(description = "是否纳入评测")
+    private Boolean isActive;
+
     @TableField(value = "create_time", fill = FieldFill.INSERT)
     @Schema(description = "创建时间")
     private LocalDateTime createTime;
