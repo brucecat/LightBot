@@ -73,6 +73,29 @@ LightBot 是一个 Java First 的 AI Agent 平台，服务于需要将大模型�
 | Dashboard | 平台资源与运行指标聚合（Agent、知识库、任务、调用量等）。 |
 | 个人中心 | 个人资料与偏好、会话导出；角色权限、API Key 作用域与Token配额。 |
 
+## 数据飞轮
+
+LightBot 内置一套「数据飞轮」机制，让 Agent 质量**越用越好**：线上真实产生的 Trace、反馈与异常持续回流，经评估诊断与质量治理，反哺 Agent / Prompt / Skill / Workflow 的迭代，形成自增强闭环。
+
+```mermaid
+flowchart LR
+    A["① 采集 Collect<br/>统一 Trace · 反馈 · 隐式信号"] --> B["② 沉淀 Distill<br/>反馈/异常 → BadCase → 黄金集"]
+    B --> C["③ 评估 Evaluate<br/>LLM-as-judge · 五层指标"]
+    C --> D["④ 治理 Govern<br/>Judge 复核 · 黄金集质量治理"]
+    D --> E["⑤ 优化 Optimize<br/>Agent/Prompt/Skill/Workflow 版本迭代"]
+    E --> F["⑥ 回归 Regress<br/>发布自动回归 · 门禁判定"]
+    F -.数据回流.-> A
+```
+
+- **采集**：Chat 与 Workflow 统一写入 `llm_trace`；显式反馈（点赞踩 + 原因）+ 四类隐式信号（重试 / 中断 / 连续追问 / 采纳）。
+- **沉淀**：反馈与可观测异常回流为 BadCase，一键转黄金集条目（指纹去重），让坏 case 变成资产。
+- **评估**：三套黄金集（能力集 / 回归集 / 红线集）+ LLM-as-judge，产出结果 / 过程 / 效率 / 风险 / 成本五层指标。
+- **治理**：Judge 抽样人工复核（一致性指标）+ 黄金集难度 / 质量分层与覆盖度统计。
+- **优化**：基于评估结论迭代版本，发布新版本可回溯。
+- **回归**：发布时自动跑回归集、对比基线、门禁判定（PASS / FAIL / REVIEW）。
+
+完整方案与设计见[数据飞轮全景](docs/数据飞轮.md)。
+
 ## 技术栈
 
 | 层级 | 技术选型 |
