@@ -53,6 +53,21 @@ public class EvalBadCase {
     @TableField(value = "tags", typeHandler = JsonbTypeHandler.class, jdbcType = JdbcType.OTHER)
     private String tags;
 
+    @TableField("feedback_id")
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long feedbackId;
+
+    @TableField("dataset_id")
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long datasetId;
+
+    @TableField("dataset_item_id")
+    @JsonSerialize(using = ToStringSerializer.class)
+    private Long datasetItemId;
+
+    @TableField("source_type")
+    private String sourceType;
+
     @TableField(value = "create_time", fill = FieldFill.INSERT)
     private LocalDateTime createTime;
 
