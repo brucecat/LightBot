@@ -75,6 +75,31 @@ class EvalLayeredMetricsTest {
     }
 
     @Test
+    void risk_zeroReviewed_shouldNotPenalizeByZeroAgreement() {
+        // 无复核（reviewed_count=0）时 agreement_rate=0 是"无数据"而非"一致性差"，
+        // 不应把风险层从 0.95 拉低到 0.2375。
+        Map<String, Object> agreement = Map.of(
+                "agreement_rate", 0.0, "avg_score_delta", 0.0, "reviewed_count", 0);
+        Map<String, Object> out = EvalLayeredMetrics.build(Map.of("judge_avg_score", 0.95), agreement);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> risk = (Map<String, Object>) out.get("risk");
+        assertEquals(0.95, (Double) risk.get("score"), 0.0001);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> items = (Map<String, Object>) risk.get("items");
+        assertFalse(items.containsKey("judge_agreement_rate"), "无复核时不应展示一致性率");
+    }
+
+    @Test
+    void risk_withAgreement_scoreBlendsJudgeAndAgreement() {
+        Map<String, Object> agreement = Map.of(
+                "agreement_rate", 0.8, "avg_score_delta", 0.1, "reviewed_count", 5);
+        Map<String, Object> out = EvalLayeredMetrics.build(Map.of("judge_avg_score", 0.9), agreement);
+        @SuppressWarnings("unchecked")
+        Map<String, Object> risk = (Map<String, Object>) out.get("risk");
+        assertEquals(0.85, (Double) risk.get("score"), 0.0001); // (0.9+0.8)/2
+    }
+
+    @Test
     void build_emptySummary_noCrash() {
         Map<String, Object> out = EvalLayeredMetrics.build(Map.of(), null);
         assertEquals(5, out.size());

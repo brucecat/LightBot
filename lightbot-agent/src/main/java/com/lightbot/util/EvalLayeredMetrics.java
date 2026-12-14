@@ -41,14 +41,31 @@ public final class EvalLayeredMetrics {
                 List.of("avg_latency_ms", "p95_latency_ms"), s));
 
         // 风险层：judge_avg_score + 人工复核一致性
+        // 关键：无复核（reviewed_count=0）时 agreement_rate=0 表示「无数据」而非「一致性差」，
+        // 不能纳入评分（否则会把 judge=0.95 的风险层错误地拉到 0.2x），也不展示该项。
         Map<String, Object> riskItems = new LinkedHashMap<>();
         putIfPresent(riskItems, "judge_avg_score", s.get("judge_avg_score"));
+        Double agreementRate = null;
         if (judgeAgreement != null) {
-            putIfPresent(riskItems, "judge_agreement_rate", judgeAgreement.get("agreement_rate"));
-            putIfPresent(riskItems, "judge_avg_score_delta", judgeAgreement.get("avg_score_delta"));
-            putIfPresent(riskItems, "reviewed_count", judgeAgreement.get("reviewed_count"));
+            Object reviewedCount = judgeAgreement.get("reviewed_count");
+            int reviewed = reviewedCount instanceof Number n ? n.intValue() : 0;
+            putIfPresent(riskItems, "reviewed_count", reviewedCount);
+            if (reviewed > 0) {
+                Object ar = judgeAgreement.get("agreement_rate");
+                if (ar instanceof Number num) agreementRate = clamp01(num.doubleValue());
+                putIfPresent(riskItems, "judge_agreement_rate", ar);
+                putIfPresent(riskItems, "judge_avg_score_delta", judgeAgreement.get("avg_score_delta"));
+            }
         }
-        out.put("risk", layerFromItems("风险层", riskItems));
+        Map<String, Object> riskLayer = layerFromItems("风险层", riskItems);
+        // 风险层得分 = judge_avg_score；有复核时与 agreement_rate 取均值（两者同等权重）。
+        Object js = s.get("judge_avg_score");
+        if (js instanceof Number jnum) {
+            double judgeScore = clamp01(jnum.doubleValue());
+            riskLayer.put("score", round(
+                    agreementRate == null ? judgeScore : (judgeScore + agreementRate) / 2, 4));
+        }
+        out.put("risk", riskLayer);
 
         // 成本层：avg_total_tokens + 金额
         Map<String, Object> costItems = new LinkedHashMap<>();
