@@ -16,6 +16,7 @@ import com.lightbot.enums.TaskType;
 import com.lightbot.mapper.EvalAgentCaseResultMapper;
 import com.lightbot.mapper.EvalAgentRunMapper;
 import com.lightbot.service.*;
+import com.lightbot.util.EvalLayeredMetrics;
 import com.lightbot.util.RedisUtil;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -75,6 +76,7 @@ public class EvalAgentRunServiceImpl extends ServiceImpl<EvalAgentRunMapper, Eva
     private final ChatService chatService;
     private final ChatSessionService chatSessionService;
     private final LlmTraceService llmTraceService;
+    private final EvalJudgeReviewService judgeReviewService;
     private final RedisUtil redisUtil;
     private final ObjectMapper objectMapper;
 
@@ -516,6 +518,15 @@ public class EvalAgentRunServiceImpl extends ServiceImpl<EvalAgentRunMapper, Eva
                 "datasetVersion", run.getDatasetVersion()));
         report.put("releaseNote", config.get("releaseNote"));
         report.put("summary", summary);
+        // 分层评估看板（数据飞轮阶段二）：结果/过程/效率/风险/成本五层，
+        // 风险层纳入 Judge 人工复核一致性（无复核时 agreement 全 0，不影响报告）。
+        Map<String, Object> judgeAgreement = null;
+        try {
+            judgeAgreement = judgeReviewService.agreement(run.getId());
+        } catch (Exception e) {
+            log.warn("[Agent评测] 读取Judge一致性失败 runId={}: {}", run.getId(), e.getMessage());
+        }
+        report.put("layered_metrics", EvalLayeredMetrics.build(summary, judgeAgreement));
         List<Map<String, Object>> gateResults = evaluateGates(summary, gates);
         report.put("gates", gateResults);
         report.put("decision", gateResults.stream().allMatch(g -> (Boolean) g.get("passed")) ? "PASS" : "FAIL");
@@ -641,6 +652,19 @@ public class EvalAgentRunServiceImpl extends ServiceImpl<EvalAgentRunMapper, Eva
         ((Map<?, ?>) report.get("version")).forEach((k, v) -> md.append("- ").append(k).append(": ").append(v).append("\n"));
         md.append("\n## 核心指标\n\n| 指标 | 数值 |\n|---|---|\n");
         ((Map<?, ?>) report.get("summary")).forEach((k, v) -> md.append("| ").append(k).append(" | ").append(v).append(" |\n"));
+        Object layered = report.get("layered_metrics");
+        if (layered instanceof Map<?, ?> layers && !layers.isEmpty()) {
+            md.append("\n## 分层评估\n\n| 层 | 得分 | 关键指标 |\n|---|---|---|\n");
+            layers.forEach((name, layerObj) -> {
+                if (!(layerObj instanceof Map<?, ?> layer)) return;
+                Object score = layer.get("score");
+                Object items = layer.get("items");
+                md.append("| ").append(name).append(" | ")
+                        .append(score == null ? "-" : score)
+                        .append(" | ").append(items == null ? "-" : truncate(String.valueOf(items), 160))
+                        .append(" |\n");
+            });
+        }
         md.append("\n## 门禁结果\n\n| 指标 | 阈值 | 实际 | 通过 |\n|---|---|---|---|\n");
         for (Object o : (List<?>) report.get("gates")) {
             Map<?, ?> g = (Map<?, ?>) o;
