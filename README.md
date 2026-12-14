@@ -33,31 +33,27 @@ LightBot 是一个 Java First 的 AI Agent 平台，服务于需要将大模型�
 
 | 平台概览 | Agent 配置与版本 |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260618224412024.png" alt="LightBot 平台概览" width="100%"> | <img src="docs/assets/screenshots/image-20260619102651488.png" alt="Agent 配置与模型能力" width="100%"> |
+| <img src="docs/assets/screenshots/01-landing.png" alt="LightBot 平台概览" width="100%"> | <img src="docs/assets/screenshots/02-agents.png" alt="Agent 配置与版本" width="100%"> |
 
 | Agent 流式对话 | Workflow 可视化编排 |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260618234659562.png" alt="Agent 流式对话与深度思考" width="100%"> | <img src="docs/assets/screenshots/image-20260619102737470.png" alt="Workflow DAG 画布" width="100%"> |
+| <img src="docs/assets/screenshots/03-chat.png" alt="Agent 流式对话与深度思考" width="100%"> | <img src="docs/assets/screenshots/04-workflow.png" alt="Workflow DAG 画布" width="100%"> |
 
 | 知识库 | RAG 评估 |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260728085021736.png" alt="知识库文档管理" width="100%"> | <img src="docs/assets/screenshots/image-20260728085056862.png" alt="RAG 评估" width="100%"> |
+| <img src="docs/assets/screenshots/05-knowledge.png" alt="知识库文档管理" width="100%"> | <img src="docs/assets/screenshots/06-eval.png" alt="RAG 评估" width="100%"> |
 
-| 知识图谱 | Prompt Playground |
+| Agent / Skill 评测与质量治理 | 扩展（Skill / MCP / SubAgent） |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260728093605589.png" alt="知识图谱" width="100%"> | <img src="docs/assets/screenshots/image-20260728093644116.png" alt="Prompt Playground" width="100%"> |
+| <img src="docs/assets/screenshots/07-eval-agent.png" alt="Agent 评测与质量治理" width="100%"> | <img src="docs/assets/screenshots/08-extensions.png" alt="扩展管理" width="100%"> |
 
-| 扩展（Skill / MCP / SubAgent） | 工具管理 |
+| 工具管理 | Prompt 管理 |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260728101355019.png" alt="扩展 Skill 管理" width="100%"> | <img src="docs/assets/screenshots/image-20260728085225071.png" alt="工具管理" width="100%"> |
+| <img src="docs/assets/screenshots/09-tools.png" alt="工具管理" width="100%"> | <img src="docs/assets/screenshots/10-prompts.png" alt="Prompt 管理" width="100%"> |
 
-| 评测集、评估器与实验 | 可观测性 Trace |
+| 可观测性 Trace | Dashboard |
 | :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260728084811744.png" alt="评测集、评估器与实验" width="100%"> | <img src="docs/assets/screenshots/image-20260619112906983.png" alt="LLM 调用链路 Trace" width="100%"> |
-
-| Dashboard | 个人中心与安全设置 |
-| :---: | :---: |
-| <img src="docs/assets/screenshots/image-20260728084722208.png" alt="Dashboard" width="100%"> | <img src="docs/assets/screenshots/image-20260728084739546.png" alt="个人中心与安全设置" width="100%"> |
+| <img src="docs/assets/screenshots/11-observability.png" alt="可观测性 Trace 与指标" width="100%"> | <img src="docs/assets/screenshots/12-dashboard.png" alt="Dashboard" width="100%"> |
 
 ## 核心能力
 
