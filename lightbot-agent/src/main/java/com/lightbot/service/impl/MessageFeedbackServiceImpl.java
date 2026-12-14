@@ -15,6 +15,7 @@ import com.lightbot.mapper.MessageFeedbackMapper;
 import com.lightbot.service.AgentService;
 import com.lightbot.service.ChatSessionService;
 import com.lightbot.service.MessageFeedbackService;
+import com.lightbot.service.ObsMonitorService;
 import com.lightbot.service.MessageService;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -45,6 +46,7 @@ public class MessageFeedbackServiceImpl extends ServiceImpl<MessageFeedbackMappe
     private final ChatSessionService chatSessionService;
     private final AgentService agentService;
     private final AgentVersionMapper agentVersionMapper;
+    private final ObsMonitorService obsMonitorService;
 
     @Override
     @Transactional(rollbackFor = Exception.class)
@@ -67,6 +69,7 @@ public class MessageFeedbackServiceImpl extends ServiceImpl<MessageFeedbackMappe
                 existing.setReason(request.getReason());
                 updateById(existing);
                 log.info("[消息反馈] 切换反馈, userId={}, messageId={}, rating={}", userId, messageId, request.getRating());
+                refluxIfDislike(existing, messageId);
                 return existing;
             }
         }
@@ -81,7 +84,27 @@ public class MessageFeedbackServiceImpl extends ServiceImpl<MessageFeedbackMappe
         save(feedback);
         log.info("[消息反馈] 新增反馈, userId={}, messageId={}, rating={}, agentId={}",
                 userId, messageId, request.getRating(), feedback.getAgentId());
+        refluxIfDislike(feedback, messageId);
         return feedback;
+    }
+
+    /** dislike 时回流 BadCase（独立事务，失败不影响主反馈） */
+    private void refluxIfDislike(MessageFeedback feedback, Long messageId) {
+        if (!"dislike".equals(feedback.getRating())) return;
+        try {
+            Message msg = messageService.getById(messageId);
+            String input = null;
+            if (msg != null && msg.getSessionId() != null) {
+                Message prevUser = messageService.getPreviousUserMessage(msg.getSessionId(), messageId);
+                input = prevUser == null ? null : prevUser.getContent();
+            }
+            obsMonitorService.ingestFeedbackAsBadCase(
+                    feedback, input,
+                    msg == null ? null : msg.getContent(),
+                    msg == null ? null : msg.getMetadata());
+        } catch (Exception e) {
+            log.warn("[消息反馈] 回流 BadCase 失败（不影响反馈本身）: messageId={}, err={}", messageId, e.getMessage());
+        }
     }
 
     @Override
