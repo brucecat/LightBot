@@ -66,12 +66,26 @@
         <template v-if="column.key === 'action'">
           <div class="row-actions">
             <a v-if="record.status === 'PENDING'" @click="labelCase(record.id, 'LABELED')">标注完成</a>
-            <a v-if="record.status !== 'IN_DATASET'" @click="labelCase(record.id, 'IN_DATASET')">入黄金集</a>
+            <a v-if="record.status !== 'IN_DATASET'" @click="openDatasetModal(record)">入黄金集</a>
             <a v-if="record.sessionId" @click="openTrace(record)">回放</a>
           </div>
         </template>
       </template>
     </a-table>
+
+    <a-modal v-model:open="datasetModalVisible" title="转入黄金集" ok-text="确认转入" @ok="submitDatasetModal" :confirm-loading="datasetSubmitting">
+      <div class="dataset-form">
+        <div class="form-row">
+          <label>目标数据集</label>
+          <a-select v-model:value="datasetForm.datasetId" placeholder="选择评测数据集" style="width:100%"
+            :options="datasetOptions.map(d => ({ value: d.id, label: d.name }))" />
+        </div>
+        <div class="form-row">
+          <label>期望输出（参考答案）</label>
+          <a-textarea v-model:value="datasetForm.expectedOutput" :rows="4" placeholder="人工标注该 BadCase 的正确回答" />
+        </div>
+      </div>
+    </a-modal>
 
     <a-drawer v-model:open="replayVisible" width="80vw" placement="right" title="异常现场回放">
       <div v-if="replayTrace">
@@ -94,7 +108,8 @@ import { useRouter } from 'vue-router'
 import { message, Modal } from 'ant-design-vue'
 import { ReloadOutlined } from '@ant-design/icons-vue'
 import ObservabilityThreadTimeline from './ObservabilityThreadTimeline.vue'
-import { getAnomalies, getBadCases, getMonitorOverview, handleAnomaly, convertToBadCase, updateBadCase } from '../../api/obsMonitor'
+import { getAnomalies, getBadCases, getMonitorOverview, handleAnomaly, convertToBadCase, updateBadCase, convertBadCaseToDataset } from '../../api/obsMonitor'
+import { getEvalDatasets } from '../../api/evalDataset'
 import { getThreadTimeline } from '../../api/observability'
 import { formatTime } from '../../utils/format'
 import { formatCost, costDetail } from '../../utils/cost'
@@ -113,6 +128,11 @@ const badCasePagination = reactive({ current: 1, pageSize: 20, total: 0, showSiz
 const replayVisible = ref(false)
 const replayTrace = ref(null)
 const replayTimeline = ref(null)
+
+const datasetModalVisible = ref(false)
+const datasetSubmitting = ref(false)
+const datasetOptions = ref([])
+const datasetForm = reactive({ badCaseId: null, datasetId: null, expectedOutput: '' })
 
 const anomalyColumns = [
   { title: '类型', key: 'type', width: 130 },
@@ -179,6 +199,35 @@ async function labelCase(id, status) {
   await updateBadCase(id, { status }); message.success('状态已更新'); loadAll()
 }
 
+async function openDatasetModal(record) {
+  datasetForm.badCaseId = record.id
+  datasetForm.datasetId = null
+  datasetForm.expectedOutput = ''
+  try {
+    const res = await getEvalDatasets({ pageNum: 1, pageSize: 100 })
+    datasetOptions.value = res.data?.records || res.data?.list || res.data || []
+  } catch (e) {
+    datasetOptions.value = []
+  }
+  datasetModalVisible.value = true
+}
+
+async function submitDatasetModal() {
+  if (!datasetForm.datasetId) { message.warning('请选择目标数据集'); return }
+  datasetSubmitting.value = true
+  try {
+    await convertBadCaseToDataset(datasetForm.badCaseId, {
+      datasetId: datasetForm.datasetId,
+      expectedOutput: datasetForm.expectedOutput,
+    })
+    message.success('已转入黄金集'); datasetModalVisible.value = false; loadAll()
+  } catch (e) {
+    message.error('转入失败：' + (e?.response?.data?.message || e.message || '未知错误'))
+  } finally {
+    datasetSubmitting.value = false
+  }
+}
+
 async function openTrace(record) {
   if (!record.sessionId) return
   replayVisible.value = true
@@ -219,4 +268,7 @@ function truncate(s, n) { const str = String(s ?? ''); return str.length > n ? s
 .row-actions { display: flex; gap: 8px; }
 .case-input { font-size: 12px; }
 .empty { padding: 60px 0; text-align: center; color: var(--color-text-secondary); }
+.dataset-form { display: flex; flex-direction: column; gap: 16px; padding: 8px 0; }
+.dataset-form .form-row { display: flex; flex-direction: column; gap: 6px; }
+.dataset-form .form-row label { font-size: 13px; color: var(--color-text-secondary); }
 </style>

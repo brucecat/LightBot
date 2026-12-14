@@ -27,3 +27,7 @@ export function convertToBadCase(id, payload) {
 export function updateBadCase(id, payload) {
   return request.put(`/observability/monitor/badcases/${id}`, payload)
 }
+
+export function convertBadCaseToDataset(id, payload) {
+  return request.post(`/observability/monitor/badcases/${id}/to-dataset`, payload)
+}
