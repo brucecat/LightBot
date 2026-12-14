@@ -129,6 +129,8 @@ flowchart LR
     F --> G["输出 报告"]
 ```
 
+![场景 1 IT 运维智能故障诊断 · Workflow 编排画布](docs/assets/screenshots/scenario-01-ops.png)
+
 > 该场景已完成端到端实测：9 个节点全部执行成功，输出一份含证据链的完整诊断报告，验证了「多跳检索 + 工具取证 + 推理」的组合链路。
 
 ### 场景 2：保险理赔智能审核（规则检索 + 条件分支）
@@ -150,6 +152,8 @@ flowchart TD
     D -->|默认| H["输出 默认回复"]
 ```
 
+![场景 2 保险理赔智能审核 · Workflow 编排画布](docs/assets/screenshots/scenario-02-insurance.png)
+
 ### 场景 3：投研报告生成（三路检索 + 合规 + 报告）
 
 **使用示例**：输入一个公司或行业，如「某新能源车企」，Agent 汇聚财务、行业、舆情三路信息生成结构化投研报告。
@@ -170,6 +174,8 @@ flowchart LR
     G --> H["输出 报告"]
 ```
 
+![场景 3 投研报告生成 · Workflow 编排画布](docs/assets/screenshots/scenario-03-research.png)
+
 ### 场景 4：电商智能客服（政策检索 + 行动闭环）
 
 **使用示例**：描述一个售后诉求，如「收到的商品想退货」，Agent 检索政策、判断并直接触发售后动作。
@@ -188,6 +194,8 @@ flowchart TD
     D -->|不符合| G["输出 政策说明"]
     D -->|默认| H["输出 默认回复"]
 ```
+
+![场景 4 电商智能客服 · Workflow 编排画布](docs/assets/screenshots/scenario-04-ecommerce.png)
 
 ### 场景 5：合同智能审查（拆分条款 + LOOP 逐条循环）
 
@@ -211,6 +219,8 @@ flowchart TD
     H --> I["输出 审查意见"]
 ```
 
+![场景 5 合同智能审查 · Workflow 编排画布](docs/assets/screenshots/scenario-05-contract.png)
+
 ### 场景 6：医疗辅助问答（置信度闸门 + 主动拒答）
 
 **使用示例**：提出一个健康咨询问题，Agent 先评估知识覆盖度，覆盖不足时主动拒答，守住安全红线。
@@ -229,6 +239,8 @@ flowchart TD
     D -->|低置信| G["输出 主动拒答"]
     D -->|默认| E
 ```
+
+![场景 6 医疗辅助问答 · Workflow 编排画布](docs/assets/screenshots/scenario-06-medical.png)
 
 ### 场景背后的共同规律
 
