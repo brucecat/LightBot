@@ -272,6 +272,10 @@ export function submitMessageFeedback(messageId, data) {
   return request.post(`/chat/messages/${messageId}/feedback`, data)
 }
 
+export function submitChatSignal(messageId, signalType, metadata = {}) {
+  return request.post('/chat/messages/signals', { messageId, signalType, metadata })
+}
+
 export function getMessageFeedback(messageId) {
   return request.get(`/chat/messages/${messageId}/feedback`)
 }

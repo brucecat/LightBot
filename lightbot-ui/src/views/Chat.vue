@@ -82,8 +82,8 @@
             @scroll-to-reply="scrollToMessage"
             @preview-attachment="onAttachmentPreview"
             @height-change="onCapabilityHeightChange"
-            @copy="copyMessage(messages[virtualRow.index])"
-            @regenerate="regenerateReply(virtualRow.index)"
+            @copy="handleCopyWithSignal(messages[virtualRow.index])"
+            @regenerate="handleRegenerateWithSignal(virtualRow.index)"
             @edit="startEdit(virtualRow.index)"
             @reply="startReply(virtualRow.index)"
             @delete="handleDeleteMessage(virtualRow.index)"
@@ -141,8 +141,8 @@
       :show-input-disclaimer="showInputDisclaimer"
       :input-hint-questions="inputHintQuestions"
       :question-rotate-index="questionRotateIndex"
-      @send="sendMessage"
-      @stop="stopGenerating"
+      @send="handleSendWithFollowup"
+      @stop="handleStopWithSignal"
       @agent-select="handleAgentSelect"
       @config-version-change="onConfigVersionChange"
       @file-selected="onFileSelected"
@@ -253,6 +253,7 @@ import { useChatAttachments } from '../composables/useChatAttachments'
 import { useVoiceIO } from '../composables/useVoiceIO'
 import { useAskUser } from '../composables/useAskUser'
 import { useStreamSmoother } from '../composables/useStreamSmoother'
+import { submitChatSignal } from '../api/chat'
 import {
   useChatSendGate,
   createChatWorkflowStreamHandlers,
@@ -562,6 +563,41 @@ const {
 })
 
 streamHolder.runChatStream = runChatStream
+
+// 隐式信号上报（数据飞轮）：fire-and-forget，失败静默。
+function reportSignal(message, signalType, metadata = {}) {
+  const id = message?._id ?? message?.id
+  if (!id) return
+  submitChatSignal(id, signalType, metadata).catch(() => {})
+}
+
+function handleRegenerateWithSignal(index) {
+  const assistantMsg = messages.value[index]
+  reportSignal(assistantMsg, 'retry', { attempt: 1 })
+  regenerateReply(index)
+}
+
+function handleStopWithSignal() {
+  const streamingMsg = currentStreamingMsg || messages.value[messages.value.length - 1]
+  reportSignal(streamingMsg, 'interrupt', {})
+  stopGenerating()
+}
+
+function handleCopyWithSignal(message) {
+  reportSignal(message, 'adopt', { action: 'copy' })
+  copyMessage(message)
+}
+
+function handleSendWithFollowup(payload) {
+  const msgs = messages.value
+  if (msgs.length >= 2) {
+    const last = msgs[msgs.length - 1]
+    if (last.role === 'assistant' && !getMessageFeedbackType(last)) {
+      reportSignal(last, 'followup', {})
+    }
+  }
+  sendMessage(payload)
+}
 
 const {
   hasMoreMessages, loadingOlder, switchingSession,

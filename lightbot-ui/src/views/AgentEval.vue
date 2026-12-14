@@ -46,6 +46,29 @@
       </div>
     </div>
 
+    <div class="card-surface auto-run-card">
+      <div class="auto-run-head">
+        <span class="auto-run-title">发布自动回归</span>
+        <span class="auto-run-desc">Agent / 工作流发布后自动触发，异步执行、失败不拦截发布</span>
+        <a-button size="small" :loading="autoRunLoading" @click="loadAutoRuns">
+          <ReloadOutlined /> 刷新
+        </a-button>
+      </div>
+      <a-table v-if="autoRuns.length" :columns="autoRunColumns" :data-source="autoRuns" row-key="id" size="small" :pagination="false">
+        <template #bodyCell="{ column, record }">
+          <template v-if="column.key === 'target'">
+            {{ autoRunTypeLabel(record.triggerType) }} #{{ record.targetId }} <span class="muted">v{{ record.targetVersion ?? '-' }}</span>
+          </template>
+          <template v-if="column.key === 'decision'">
+            <a-tag v-if="record.decision" :color="decisionColor(record.decision)">{{ record.decision }}</a-tag>
+            <a-tag v-else color="default">{{ autoRunStatusLabel(record.status) }}</a-tag>
+          </template>
+          <template v-if="column.key === 'time'">{{ formatTime(record.createTime) }}</template>
+        </template>
+      </a-table>
+      <div v-else class="auto-run-empty">暂无自动回归记录。发布 Agent 或工作流后将自动触发。</div>
+    </div>
+
     <div class="card-surface runs-card">
       <a-table :columns="runColumns" :data-source="runs" row-key="id" :loading="loading" size="middle" :pagination="pagination" @change="onTableChange">
         <template #bodyCell="{ column, record }">
@@ -227,6 +250,7 @@ import {
   compareAgentEvalRuns, downloadAgentEvalReport,
 } from '../api/evalAgent'
 import { formatTime } from '../utils/format'
+import { getLatestAutoRuns } from '../api/evalAutoRun'
 import EvalFlowDiagram from '../components/eval/EvalFlowDiagram.vue'
 
 const loading = ref(false)
@@ -248,6 +272,27 @@ const compareBase = ref(null)
 const compareTarget = ref(null)
 const compareLoading = ref(false)
 const compareResult = ref(null)
+
+const autoRuns = ref([])
+const autoRunLoading = ref(false)
+const autoRunColumns = [
+  { title: '触发目标', key: 'target', width: 200 },
+  { title: '门禁判定', key: 'decision', width: 120 },
+  { title: '触发时间', key: 'time', width: 180 },
+]
+function autoRunTypeLabel(t) { return { agent: 'Agent', workflow: '工作流', skill: 'Skill', prompt: 'Prompt' }[t] || t || '-' }
+function autoRunStatusLabel(s) { return { pending: '等待执行', running: '执行中', completed: '已完成', failed: '失败' }[s] || s || '-' }
+async function loadAutoRuns() {
+  autoRunLoading.value = true
+  try {
+    const res = await getLatestAutoRuns(10)
+    autoRuns.value = res.data || []
+  } catch (e) {
+    autoRuns.value = []
+  } finally {
+    autoRunLoading.value = false
+  }
+}
 
 const runOptions = computed(() => runs.value.map(r => ({ value: r.id, label: `${r.name} (${r.id})` })))
 
@@ -331,7 +376,7 @@ const markdownReport = computed(() => {
   return lines.join('\n')
 })
 
-onMounted(loadRuns)
+onMounted(() => { loadRuns(); loadAutoRuns() })
 
 async function loadRuns() {
   loading.value = true
@@ -475,6 +520,12 @@ function onCaseExpand(keys) { expandedCaseKeys.value = keys }
 .card-surface { background: var(--color-bg-container); border: 1px solid var(--color-border); border-radius: 10px; }
 .runs-card { padding: 8px 12px; }
 .compare-panel { padding: 14px 16px; margin-bottom: 14px; }
+.auto-run-card { padding: 14px 16px; margin-bottom: 14px; }
+.auto-run-head { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.auto-run-title { font-size: 14px; font-weight: 500; }
+.auto-run-desc { font-size: 12px; color: var(--color-text-secondary); flex: 1; }
+.auto-run-empty { font-size: 12px; color: var(--color-text-secondary); padding: 8px 0; }
+.muted { color: var(--color-text-secondary); }
 .compare-head { display: flex; justify-content: space-between; align-items: center; margin-bottom: 10px; }
 .compare-title { font-weight: 600; margin-right: 12px; }
 .compare-desc { font-size: 12px; color: var(--color-text-secondary); }
