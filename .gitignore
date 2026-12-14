@@ -46,9 +46,6 @@ logs/
 .claude/
 # codex
 .codex/
-# Docs (本地文档，不上传远程)
-docs/*
-!docs/assets/
 
 # CodeGraph
 .codegraph/
