@@ -101,7 +101,7 @@
               </div>
             </TransitionGroup>
             <div v-if="sessionLoading" class="session-loading-more">
-              <LoadingOutlined spin style="font-size: 12px; color: var(--color-mute)" />
+              <LoadingOutlined spin style="font-size: 12px; color: var(--sidebar-text-mute)" />
               <span v-if="sessions.length === 0" class="session-loading-text">加载中...</span>
             </div>
             <div v-if="sessionHasMore && !sessionLoading" ref="sessionLoadMoreRef" class="session-load-more-sentinel"></div>
@@ -710,7 +710,7 @@ watch(sessionLoadMoreRef, (el) => {
 .sidebar {
   width: 260px;
   background: var(--sidebar-bg);
-  color: var(--color-mute);
+  color: var(--sidebar-text);
   display: flex;
   flex-direction: column;
   flex-shrink: 0;
@@ -800,7 +800,7 @@ watch(sessionLoadMoreRef, (el) => {
   display: none;
   align-items: center;
   justify-content: center;
-  color: var(--color-mute);
+  color: var(--sidebar-text);
   font-size: 18px;
   background: var(--sidebar-bg);
 }
@@ -818,16 +818,17 @@ watch(sessionLoadMoreRef, (el) => {
   gap: 6px;
   margin: 0 12px 12px;
   padding: 10px 0;
-  background: transparent;
-  border: 1px solid var(--sidebar-border);
+  background: var(--sidebar-bg-hover);
+  border: 1px solid rgba(255, 255, 255, 0.16);
   border-radius: 8px;
   color: var(--sidebar-text-bright);
   font-size: 14px;
   cursor: pointer;
-  transition: border-color 0.15s;
+  transition: border-color 0.15s, background 0.15s;
 }
 .btn-new-chat:hover {
-  border-color: var(--color-link);
+  border-color: var(--sidebar-accent);
+  background: var(--sidebar-accent-soft);
 }
 
 /* 导航 */
@@ -844,7 +845,7 @@ watch(sessionLoadMoreRef, (el) => {
   gap: 10px;
   padding: 8px 12px;
   border-radius: 6px;
-  color: var(--color-mute);
+  color: var(--sidebar-text);
   text-decoration: none;
   font-size: 14px;
   transition: background 0.15s, color 0.15s;
@@ -854,8 +855,13 @@ watch(sessionLoadMoreRef, (el) => {
   color: var(--sidebar-text-bright);
 }
 .nav-item.active {
-  background: var(--sidebar-bg-hover);
+  background: var(--sidebar-accent-soft);
   color: var(--sidebar-text-bright);
+  box-shadow: inset 3px 0 0 var(--sidebar-accent);
+  font-weight: 500;
+}
+.nav-item.active :deep(svg) {
+  color: var(--sidebar-accent);
 }
 
 /* 对话历史 */
@@ -876,7 +882,7 @@ watch(sessionLoadMoreRef, (el) => {
   justify-content: space-between;
   font-size: 12px;
   font-weight: 500;
-  color: var(--color-mute);
+  color: var(--sidebar-text-mute);
   padding: 8px 12px 4px;
   text-transform: uppercase;
   letter-spacing: 0.5px;
@@ -900,7 +906,7 @@ watch(sessionLoadMoreRef, (el) => {
   height: 22px;
   border-radius: 4px;
   font-size: 12px;
-  color: var(--color-mute);
+  color: var(--sidebar-text-mute);
   transition: background 0.15s, color 0.15s;
 }
 .section-title-search:hover {
@@ -908,11 +914,11 @@ watch(sessionLoadMoreRef, (el) => {
   color: var(--sidebar-text-bright);
 }
 .section-title:hover {
-  color: var(--color-mute);
+  color: var(--sidebar-text);
 }
 .collapse-icon {
   font-size: 10px;
-  color: var(--color-mute);
+  color: var(--sidebar-text-mute);
   transition: transform 0.24s ease;
 }
 .collapse-icon.is-expanded {
@@ -967,7 +973,7 @@ watch(sessionLoadMoreRef, (el) => {
 .session-time {
   flex-shrink: 0;
   font-size: 11px;
-  color: var(--color-mute);
+  color: var(--sidebar-text-mute);
   white-space: nowrap;
   transition: opacity 0.15s;
 }
@@ -997,7 +1003,7 @@ watch(sessionLoadMoreRef, (el) => {
   justify-content: center;
   opacity: 0;
   pointer-events: none;
-  color: var(--color-mute);
+  color: var(--sidebar-text-mute);
   font-size: 14px;
   line-height: 1;
   cursor: pointer;
@@ -1021,7 +1027,7 @@ watch(sessionLoadMoreRef, (el) => {
 .session-empty {
   padding: 12px;
   font-size: 13px;
-  color: var(--color-body);
+  color: var(--sidebar-text-mute);
   text-align: center;
 }
 .session-loading-more {
@@ -1033,7 +1039,7 @@ watch(sessionLoadMoreRef, (el) => {
 }
 .session-loading-text {
   font-size: 12px;
-  color: var(--color-mute);
+  color: var(--sidebar-text-mute);
 }
 .session-load-more-sentinel {
   height: 1px;
@@ -1160,7 +1166,7 @@ watch(sessionLoadMoreRef, (el) => {
   align-items: center;
   justify-content: center;
   cursor: pointer;
-  color: var(--color-body);
+  color: var(--sidebar-text-mute);
   font-size: 14px;
   border-radius: 6px;
   flex-shrink: 0;
@@ -1168,7 +1174,7 @@ watch(sessionLoadMoreRef, (el) => {
 }
 .sidebar-toggle:hover {
   background: var(--sidebar-bg-hover);
-  color: var(--color-mute);
+  color: var(--sidebar-text-bright);
 }
 
 /* ===== 主内容区 ===== */

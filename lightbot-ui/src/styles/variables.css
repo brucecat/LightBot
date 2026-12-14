@@ -94,6 +94,11 @@
   --sidebar-border: #27272a;
   --sidebar-text: #d4d4d8;
   --sidebar-text-bright: #fafafa;
+  /* 侧边栏次要文字：深色背景上仍需保持可读（约 6:1 对比度），不可用 --color-mute（浅色模式下 #6b6b6b 过暗） */
+  --sidebar-text-mute: #a1a1aa;
+  /* 侧边栏品牌强调色：active 菜单高亮、图标焦点态 */
+  --sidebar-accent: #3b82f6;
+  --sidebar-accent-soft: rgba(59, 130, 246, 0.30);
 
   /* Spacing */
   --space-xxs: 4px;
